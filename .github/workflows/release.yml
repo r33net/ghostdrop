@@ -73,5 +73,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "$TAG" --verify-tag --title "ghostdrop $VERSION" --generate-notes \
-            "ghostdrop-$VERSION.zip" "ghostdrop-$VERSION.zip.sha256"
+          # A release drafted by hand in the GitHub interface already exists
+          # at this point; then only the files are added.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber "ghostdrop-$VERSION.zip" "ghostdrop-$VERSION.zip.sha256"
+          else
+            gh release create "$TAG" --verify-tag --title "ghostdrop $VERSION" --generate-notes \
+              "ghostdrop-$VERSION.zip" "ghostdrop-$VERSION.zip.sha256"
+          fi
