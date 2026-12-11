@@ -1,0 +1,57 @@
+# Posts changes to Slack: pushes to main, new pull requests, releases, failed
+# CI runs and every release run. Needs the repository secret SLACK_WEBHOOK_URL;
+# without it the job does nothing.
+name: Notify
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  # "_target" so that pull requests from Dependabot and from forks are
+  # reported too. Safe here: the job runs the script from main and never
+  # checks out or runs code from the pull request.
+  pull_request_target:
+    types: [opened]
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  slack:
+    name: Slack
+    if: >-
+      github.event_name != 'workflow_run'
+      || github.event.workflow_run.name == 'Release'
+      || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts/notify-slack.sh
+          sparse-checkout-cone-mode: false
+      - name: Post
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          COMPARE_URL: ${{ github.event.compare }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_IDS: ${{ toJSON(github.event.commits.*.id) }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          RELEASE_NAME: ${{ github.event.release.name || github.event.release.tag_name }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_NAME: ${{ github.event.workflow_run.name }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: sh scripts/notify-slack.sh

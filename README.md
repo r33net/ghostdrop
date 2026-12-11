@@ -291,7 +291,9 @@ zusammen, `npm run dev:site` zeigt sie lokal.
 GitHub Actions (`.github/workflows/`) führt bei jedem Push die Tests aus, baut
 das Image und prüft es mit Trivy. Ein Tag wie `v0.1.0`, passend zur Version in
 `package.json`, veröffentlicht das Image für amd64 und arm64 auf Docker Hub und
-GHCR und hängt den Download für PHP-Hosts an das GitHub-Release.
+GHCR und hängt den Download für PHP-Hosts an das GitHub-Release. Mit dem
+Repository-Secret `SLACK_WEBHOOK_URL` meldet `notify.yml` Pushes, Pull Requests,
+Releases und fehlgeschlagene Läufe an Slack.
 
 ### API
 
@@ -603,7 +605,9 @@ together as one website in `dist/`; `npm run dev:site` shows it locally.
 GitHub Actions (`.github/workflows/`) runs the tests on every push, builds the
 image and scans it with Trivy. A tag like `v0.1.0` that matches the version in
 `package.json` publishes the image for amd64 and arm64 to Docker Hub and GHCR
-and attaches the download for PHP hosts to the GitHub release.
+and attaches the download for PHP hosts to the GitHub release. With the
+repository secret `SLACK_WEBHOOK_URL`, `notify.yml` reports pushes, pull
+requests, releases and failed runs to Slack.
 
 ### API
 
