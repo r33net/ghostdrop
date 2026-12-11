@@ -13,11 +13,9 @@
   },
   "scripts": {
     "build:vendor": "node scripts/build-vendor.mjs",
-    "build:docs": "node scripts/build-docs.mjs && python3 scripts/docs/build.py",
-    "build:site": "node scripts/build-site.mjs",
+    "build:docs": "node scripts/build-docs.mjs",
     "test": "node --test",
     "dev": "php -S 127.0.0.1:8080 scripts/dev-router.php",
-    "dev:site": "node scripts/build-site.mjs && GHOSTDROP_ROOT=dist php -S 127.0.0.1:8080 scripts/dev-router.php",
     "dev:worker": "wrangler d1 migrations apply ghostdrop --local -c worker/wrangler.test.jsonc && wrangler dev -c worker/wrangler.test.jsonc --port 8080"
   },
   "devDependencies": {

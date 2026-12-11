@@ -1,5 +1,5 @@
-// Builds the animated drawing for the README (docs/flow-*.svg) and for the
-// documentation pages (site/img/flow-*.svg). Markup, texts and animation come from the page itself
+// Builds the animated drawing for the README (docs/flow-*.svg). Markup, texts
+// and animation come from the page itself
 // (public/index.html, public/js/i18n.js, public/css/ghostdrop.css), so the
 // documentation shows what the page shows. Run: npm run build:docs
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -39,7 +39,5 @@ ${rules.trim()}
 <rect class="docs-bg" x="${x + 1}" y="${y + 1}" width="${width - 2}" height="${height - 2}" rx="8"/>${body}</svg>
 `;
   writeFileSync(`docs/flow-${lang}.svg`, svg);
-  // The same drawing for the documentation pages of the site.
-  writeFileSync(`site/img/flow-${lang}.svg`, svg);
   console.log(`docs/flow-${lang}.svg`);
 }

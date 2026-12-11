@@ -10,6 +10,4 @@ cli
 api/config.php
 api/data
 docker/.env
-site
 instance
-dist

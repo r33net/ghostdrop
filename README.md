@@ -279,14 +279,12 @@ api/                  PHP-Backend: index.php (Routen), lib.php (Speicher, Limits
 worker/               Cloudflare-Backend: src/index.js, migrations/, wrangler.example.jsonc
 docs/                 API-Referenz, animierte Zeichnung
 tests/                node --test
-scripts/              Vendor- und Doku-Build, Router für den lokalen Testserver
-site/                 Doku und FAQ von ghostdrop.de, nicht Teil einer Installation
+scripts/              Vendor-Build, Zeichnung fürs README, Router für den lokalen Testserver
 ```
 
-Docker-Image und Download enthalten nur `public/` und `api/`. Die Doku-Seiten
-unter `site/docs/` erzeugt `npm run build:docs` aus `scripts/docs/`.
-`npm run build:site` baut Tool, Doku und FAQ zu einer Webseite nach `dist/`
-zusammen, `npm run dev:site` zeigt sie lokal.
+Docker-Image und Download enthalten nur `public/` und `api/`. Doku und FAQ
+stehen auf [ghostdrop.de](https://ghostdrop.de/docs/) und gehören nicht zu
+diesem Repo.
 
 GitHub Actions (`.github/workflows/`) führt bei jedem Push die Tests aus, baut
 das Image und prüft es mit Trivy. Ein Tag wie `v0.1.0`, passend zur Version in
@@ -593,14 +591,12 @@ docs/              API reference, animated drawing (npm run build:docs)
 api/               PHP backend: index.php (routes), lib.php (storage, limits)
 worker/            Cloudflare backend: src/index.js, migrations/, wrangler.example.jsonc
 tests/             node --test
-scripts/           vendor and docs build, router for the local dev server
-site/              documentation and FAQ of ghostdrop.de, not part of an installation
+scripts/           vendor build, drawing for the README, router for the local dev server
 ```
 
-The Docker image and the download hold only `public/` and `api/`. The
-documentation pages under `site/docs/` come from `scripts/docs/` through
-`npm run build:docs`. `npm run build:site` puts tool, documentation and FAQ
-together as one website in `dist/`; `npm run dev:site` shows it locally.
+The Docker image and the download hold only `public/` and `api/`.
+Documentation and FAQ live on [ghostdrop.de](https://ghostdrop.de/docs/) and
+are not part of this repository.
 
 GitHub Actions (`.github/workflows/`) runs the tests on every push, builds the
 image and scans it with Trivy. A tag like `v0.1.0` that matches the version in

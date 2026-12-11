@@ -32,8 +32,6 @@ jobs:
           php -v
           for file in api/*.php docker/config.php scripts/dev-router.php; do php -l "$file"; done
       - run: npm test
-      - name: Site builds
-        run: npm run build:site
 
   image:
     name: Image build and scan
