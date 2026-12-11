@@ -89,6 +89,11 @@ h1:focus { outline: none; }
   text-decoration: none;
 }
 .nav a:hover { color: var(--ink); }
+/* Link to the source with the version, only on the built site. */
+.nav .nav-repo { gap: 8px; }
+.nav-repo svg { flex: none; }
+.nav-repo-text { display: flex; flex-direction: column; line-height: 1.15; }
+.nav-repo-version { font-size: 0.72rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .nav a[aria-current="page"] { color: var(--ink); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; text-decoration-color: var(--accent); }
 
 /* Content pages carry German and English side by side; the html element's

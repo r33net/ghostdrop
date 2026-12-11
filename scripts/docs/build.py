@@ -4,7 +4,7 @@
 import pathlib, html as h
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent / 'site'
-V = '20'
+V = '21'
 GH = 'https://github.com/r33net/ghostdrop'
 
 GROUPS = [
