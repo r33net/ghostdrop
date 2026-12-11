@@ -7,7 +7,7 @@
 # Several platforms at once (needs buildx, and emulation for the foreign
 # platform, once per host: docker run --privileged --rm tonistiigi/binfmt --install all):
 #   docker buildx build -f docker/Dockerfile --platform linux/amd64,linux/arm64 -t ghostdrop .
-FROM alpine:3.23
+FROM alpine:3.25
 
 ARG VERSION=dev
 ARG REVISION=unknown
