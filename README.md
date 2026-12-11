@@ -177,6 +177,11 @@ WebCrypto arbeitet nur auf HTTPS-Seiten (und auf `localhost`).
 
 **Alles auf einem Host**
 
+Am schnellsten geht es mit dem Download: Lade `ghostdrop-<Version>.zip` vom
+[neuesten Release](https://github.com/r33net/ghostdrop/releases/latest), entpack es und lade den Inhalt des Ordners in dein
+Web-Verzeichnis. Seite und `api/` liegen darin schon richtig, weiter mit
+Schritt 3. Aus einem Klon des Repos:
+
 1. Kopier den Inhalt von `public/` in den Ordner, der ghostdrop ausliefern soll.
 2. Kopier den Ordner `api/` in denselben Ordner, sodass die API unter `…/api/`
    antwortet.
@@ -535,6 +540,11 @@ Requirements: PHP 8.1 or newer with write access to one folder, HTTPS.
 WebCrypto only works on HTTPS pages (and on `localhost`).
 
 **Everything on one host**
+
+The download is the quickest way: get `ghostdrop-<version>.zip` from the
+[latest release](https://github.com/r33net/ghostdrop/releases/latest), unpack it and upload the contents of the folder to
+your web directory. Page and `api/` are already in place there; continue with
+step 3. From a clone of the repository:
 
 1. Copy the contents of `public/` into the folder that should serve ghostdrop.
 2. Copy the folder `api/` into that same folder, so that the API answers at
