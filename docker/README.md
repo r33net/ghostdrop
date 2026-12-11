@@ -6,10 +6,26 @@
 
 ## Deutsch
 
-Ein kleines Image (30 bis 45 MB je nach Architektur, als Download rund 12 MB, Alpine Linux) mit Apache und dem PHP-Backend von
-ghostdrop. Der Container spricht nur HTTP auf Port 80. HTTPS übernimmt ein
-Reverse Proxy davor. Ohne HTTPS geht es nicht: Die Verschlüsselung im Browser
-(WebCrypto) funktioniert nur auf HTTPS-Seiten.
+Das Image [`r33net/ghostdrop`](https://hub.docker.com/r/r33net/ghostdrop)
+liegt auf Docker Hub und als `ghcr.io/r33net/ghostdrop` bei GitHub, für amd64
+und arm64. Es ist klein (30 bis 45 MB je nach Architektur, Alpine Linux) und
+enthält Apache und das PHP-Backend von ghostdrop. Der Container spricht nur
+HTTP auf Port 80, HTTPS übernimmt ein Reverse Proxy davor.
+
+### Ausprobieren
+
+```sh
+docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \
+  -v ghostdrop-data:/var/lib/ghostdrop r33net/ghostdrop
+```
+
+Öffne `http://localhost:8080`. Auf dem eigenen Rechner reicht das, weil
+Browser `localhost` wie eine HTTPS-Seite behandeln. Für alle anderen Adressen
+braucht ghostdrop HTTPS: Die Verschlüsselung im Browser (WebCrypto) arbeitet
+nur dort. Dafür sind die drei Varianten unten da.
+
+Tags: `latest` ist das neueste Release, `0.2` die neueste Version der Reihe
+0.2, `0.2.0` genau diese Version.
 
 ### Welche Variante passt?
 
@@ -29,12 +45,14 @@ Reverse Proxy davor. Ohne HTTPS geht es nicht: Die Verschlüsselung im Browser
 
 ### Schnellstart mit Traefik
 
+Du brauchst zwei Dateien, das Repo musst du nicht klonen:
+
 ```sh
-git clone https://github.com/r33net/ghostdrop
-cd ghostdrop
-cp docker/.env.example docker/.env
-nano docker/.env        # GHOSTDROP_DOMAIN und ACME_EMAIL eintragen
-docker compose -f docker/compose.traefik.yml --env-file docker/.env up -d --build
+mkdir ghostdrop && cd ghostdrop
+curl -fsSLO https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/compose.traefik.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/.env.example
+nano .env               # GHOSTDROP_DOMAIN und ACME_EMAIL eintragen
+docker compose -f compose.traefik.yml up -d
 ```
 
 Nach etwa einer Minute ist ghostdrop unter `https://<deine Domain>/` erreichbar.
@@ -44,23 +62,23 @@ erneuert das Zertifikat selbst.
 ### Schnellstart mit nginx
 
 ```sh
-git clone https://github.com/r33net/ghostdrop
-cd ghostdrop
-cp docker/.env.example docker/.env
-nano docker/.env        # GHOSTDROP_DOMAIN und ACME_EMAIL eintragen
-docker compose -f docker/compose.nginx.yml --env-file docker/.env up -d --build
+mkdir ghostdrop && cd ghostdrop
+curl -fsSLO https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/compose.nginx.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/.env.example
+nano .env               # GHOSTDROP_DOMAIN und ACME_EMAIL eintragen
+docker compose -f compose.nginx.yml up -d
 ```
 
 `acme-companion` holt das Zertifikat in den ersten ein bis zwei Minuten. Bis
 dahin antwortet nginx auf https mit einem Fehler. Den
-Fortschritt zeigt `docker compose -f docker/compose.nginx.yml logs -f acme-companion`.
+Fortschritt zeigt `docker compose -f compose.nginx.yml logs -f acme-companion`.
 
 ### Hinter einem vorhandenen Reverse Proxy
 
 ```sh
-git clone https://github.com/r33net/ghostdrop
-cd ghostdrop
-docker compose -f docker/compose.proxy.yml up -d --build
+mkdir ghostdrop && cd ghostdrop
+curl -fsSLO https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/compose.proxy.yml
+docker compose -f compose.proxy.yml up -d
 ```
 
 Der Container lauscht dann auf `127.0.0.1:8080`. Richte in deinem Proxy einen
@@ -72,14 +90,13 @@ Host für deine Domain ein, der auf `http://127.0.0.1:8080` zeigt:
 - **Caddy:** `ghostdrop.example.org { reverse_proxy 127.0.0.1:8080 }` reicht. Caddy setzt `X-Forwarded-For` selbst und schreibt ohne `log`-Direktive kein Zugriffsprotokoll. Als Datei: [`Caddyfile.example`](Caddyfile.example).
 - **Cloudflare Tunnel:** Public Hostname → `http://<server>:8080`.
 
-Läuft der Proxy auf einem **anderen Rechner**, setz in `docker/.env`
-`GHOSTDROP_BIND` auf die LAN-Adresse dieses Servers und
-`GHOSTDROP_TRUSTED_PROXIES` auf die Adresse des Proxys und starte mit
-`--env-file docker/.env`.
+Läuft der Proxy auf einem **anderen Rechner**, leg neben die Compose-Datei
+eine `.env` und setz darin `GHOSTDROP_BIND` auf die LAN-Adresse dieses Servers
+und `GHOSTDROP_TRUSTED_PROXIES` auf die Adresse des Proxys.
 
 ### Einstellungen
 
-Alle in `docker/.env`, alle optional außer Domain und Mail bei Traefik/nginx.
+Alle in `.env`, alle optional außer Domain und Mail bei Traefik/nginx.
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
@@ -123,17 +140,29 @@ Proxys ein.
   für diesen Host selbst ab.
 - Links zu Impressum und Datenschutz stehen in `public/config.js` (`imprint`, `privacy`). Im Container bindest du dafür eine eigene Datei ein: `- ./config.js:/var/www/html/config.js:ro` unter `volumes` des Dienstes `ghostdrop`.
 - Abgelaufene Einträge räumt die API nebenbei auf. Wer es pünktlich will, ruft
-  per Cron auf: `docker compose -f docker/compose.<variante>.yml exec ghostdrop php /var/www/html/api/cleanup.php`
+  per Cron auf: `docker compose -f compose.<variante>.yml exec ghostdrop php /var/www/html/api/cleanup.php`
 
 ### Updates
 
 ```sh
 cd ghostdrop
-git pull
-docker compose -f docker/compose.<variante>.yml --env-file docker/.env up -d --build
+docker compose -f compose.<variante>.yml pull
+docker compose -f compose.<variante>.yml up -d
 ```
 
-Offene Geheimnisse bleiben erhalten.
+Offene Geheimnisse bleiben erhalten. Steht in `.env` eine feste Version
+(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.2.0`), trag dort zuerst die neue ein.
+
+### Selbst bauen
+
+Wer das Image aus dem Quelltext bauen will, klont das Repo und trägt den
+eigenen Namen in `.env` ein:
+
+```sh
+git clone https://github.com/r33net/ghostdrop && cd ghostdrop
+docker build -f docker/Dockerfile -t ghostdrop:lokal .
+echo 'GHOSTDROP_IMAGE=ghostdrop:lokal' >> .env
+```
 
 ### Sicherheit des Containers
 
@@ -156,16 +185,32 @@ Offene Geheimnisse bleiben erhalten.
 | `bind: address already in use` | Ein anderer Dienst belegt Port 80/443. Diesen stoppen oder `compose.proxy.yml` nehmen. |
 | Container startet nicht, Meldung zum Datenordner | Ordner gehört jemand anderem, siehe *Daten*. |
 | Fehler „Zu viele Anfragen“ für alle Nutzer | Proxy gibt die Client-Adresse nicht weiter, alle zählen als eine. `X-Forwarded-For` im Proxy setzen, `GHOSTDROP_TRUSTED_PROXIES` prüfen. |
-| Zustand | `docker compose -f docker/compose.<variante>.yml ps` zeigt ihn, ghostdrop sollte `healthy` sein. |
+| Zustand | `docker compose -f compose.<variante>.yml ps` zeigt ihn, ghostdrop sollte `healthy` sein. |
 
 ---
 
 ## English
 
-A small image (30 to 45 MB depending on the architecture, about 12 MB to download, Alpine Linux) with Apache and the PHP backend of
-ghostdrop. The container speaks plain HTTP on port 80. A reverse proxy in front
-handles HTTPS. It does not work without HTTPS: the encryption in the browser
-(WebCrypto) only works on HTTPS pages.
+The image [`r33net/ghostdrop`](https://hub.docker.com/r/r33net/ghostdrop) is
+on Docker Hub and as `ghcr.io/r33net/ghostdrop` on GitHub, for amd64 and
+arm64. It is small (30 to 45 MB depending on the architecture, Alpine Linux)
+and holds Apache and the PHP backend of ghostdrop. The container speaks plain
+HTTP on port 80; a reverse proxy in front handles HTTPS.
+
+### Try it
+
+```sh
+docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \
+  -v ghostdrop-data:/var/lib/ghostdrop r33net/ghostdrop
+```
+
+Open `http://localhost:8080`. On your own machine that is enough, because
+browsers treat `localhost` like an HTTPS page. Every other address needs
+HTTPS: the encryption in the browser (WebCrypto) only works there. The three
+variants below take care of that.
+
+Tags: `latest` is the newest release, `0.2` the newest version of the 0.2
+line, `0.2.0` exactly that version.
 
 ### Which variant fits?
 
@@ -185,12 +230,14 @@ handles HTTPS. It does not work without HTTPS: the encryption in the browser
 
 ### Quick start with Traefik
 
+You need two files; there is no need to clone the repository:
+
 ```sh
-git clone https://github.com/r33net/ghostdrop
-cd ghostdrop
-cp docker/.env.example docker/.env
-nano docker/.env        # set GHOSTDROP_DOMAIN and ACME_EMAIL
-docker compose -f docker/compose.traefik.yml --env-file docker/.env up -d --build
+mkdir ghostdrop && cd ghostdrop
+curl -fsSLO https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/compose.traefik.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/.env.example
+nano .env               # set GHOSTDROP_DOMAIN and ACME_EMAIL
+docker compose -f compose.traefik.yml up -d
 ```
 
 After about a minute ghostdrop answers at `https://<your domain>/`. Traefik
@@ -200,23 +247,23 @@ renews the certificate by itself.
 ### Quick start with nginx
 
 ```sh
-git clone https://github.com/r33net/ghostdrop
-cd ghostdrop
-cp docker/.env.example docker/.env
-nano docker/.env        # set GHOSTDROP_DOMAIN and ACME_EMAIL
-docker compose -f docker/compose.nginx.yml --env-file docker/.env up -d --build
+mkdir ghostdrop && cd ghostdrop
+curl -fsSLO https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/compose.nginx.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/.env.example
+nano .env               # set GHOSTDROP_DOMAIN and ACME_EMAIL
+docker compose -f compose.nginx.yml up -d
 ```
 
 `acme-companion` fetches the certificate within the first minute or two. Until
 then nginx answers https with an error. Follow the progress with
-`docker compose -f docker/compose.nginx.yml logs -f acme-companion`.
+`docker compose -f compose.nginx.yml logs -f acme-companion`.
 
 ### Behind an existing reverse proxy
 
 ```sh
-git clone https://github.com/r33net/ghostdrop
-cd ghostdrop
-docker compose -f docker/compose.proxy.yml up -d --build
+mkdir ghostdrop && cd ghostdrop
+curl -fsSLO https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/compose.proxy.yml
+docker compose -f compose.proxy.yml up -d
 ```
 
 The container then listens on `127.0.0.1:8080`. In your proxy, add a host for
@@ -228,13 +275,13 @@ your domain that points to `http://127.0.0.1:8080`:
 - **Caddy:** `ghostdrop.example.org { reverse_proxy 127.0.0.1:8080 }` is enough. Caddy sets `X-Forwarded-For` itself and writes no access log without a `log` directive. As a file: [`Caddyfile.example`](Caddyfile.example).
 - **Cloudflare Tunnel:** public hostname → `http://<server>:8080`.
 
-If the proxy runs on **another machine**, set `GHOSTDROP_BIND` in `docker/.env`
-to this server's LAN address and `GHOSTDROP_TRUSTED_PROXIES` to the proxy's
-address, and start with `--env-file docker/.env`.
+If the proxy runs on **another machine**, put a `.env` next to the compose
+file and set `GHOSTDROP_BIND` to this server's LAN address and
+`GHOSTDROP_TRUSTED_PROXIES` to the proxy's address.
 
 ### Settings
 
-All in `docker/.env`, all optional except domain and mail for Traefik/nginx.
+All in `.env`, all optional except domain and mail for Traefik/nginx.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -274,17 +321,29 @@ claim any address. Where you can, set it to your proxy's address only.
   (`DISABLE_ACCESS_LOGS`). With your own proxy, switch it off for this host.
 - Links to an imprint and a privacy notice live in `public/config.js` (`imprint`, `privacy`). In the container, mount a file of your own for that: `- ./config.js:/var/www/html/config.js:ro` under `volumes` of the `ghostdrop` service.
 - The API removes expired entries along the way. To do it on time, call from
-  cron: `docker compose -f docker/compose.<variant>.yml exec ghostdrop php /var/www/html/api/cleanup.php`
+  cron: `docker compose -f compose.<variant>.yml exec ghostdrop php /var/www/html/api/cleanup.php`
 
 ### Updates
 
 ```sh
 cd ghostdrop
-git pull
-docker compose -f docker/compose.<variant>.yml --env-file docker/.env up -d --build
+docker compose -f compose.<variant>.yml pull
+docker compose -f compose.<variant>.yml up -d
 ```
 
-Open secrets are kept.
+Open secrets are kept. If `.env` pins a version
+(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.2.0`), enter the new one there first.
+
+### Build it yourself
+
+To build the image from source, clone the repository and name your build in
+`.env`:
+
+```sh
+git clone https://github.com/r33net/ghostdrop && cd ghostdrop
+docker build -f docker/Dockerfile -t ghostdrop:local .
+echo 'GHOSTDROP_IMAGE=ghostdrop:local' >> .env
+```
 
 ### Container security
 
@@ -308,4 +367,4 @@ Open secrets are kept.
 | `bind: address already in use` | Another service uses port 80/443. Stop it or use `compose.proxy.yml`. |
 | Container does not start, message about the data folder | The folder belongs to someone else, see *Data*. |
 | "Too many requests" for every user | The proxy does not pass the client address, so everyone counts as one. Set `X-Forwarded-For` in the proxy, check `GHOSTDROP_TRUSTED_PROXIES`. |
-| Status | `docker compose -f docker/compose.<variant>.yml ps` shows it; ghostdrop should be `healthy`. |
+| Status | `docker compose -f compose.<variant>.yml ps` shows it; ghostdrop should be `healthy`. |

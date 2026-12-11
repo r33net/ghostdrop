@@ -1,9 +1,34 @@
 {
-  "name": "ghostdrop",
-  "version": "0.1.0",
-  "private": true,
-  "description": "One-time secret sharing with end-to-end encryption and a post-quantum request mode",
+  "name": "ghostdrop-cli",
+  "version": "0.2.0",
+  "description": "Command line for ghostdrop: one-time secret sharing with end-to-end encryption and a post-quantum request mode",
   "license": "Apache-2.0",
+  "homepage": "https://ghostdrop.de/docs/cli/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/r33net/ghostdrop.git"
+  },
+  "bugs": "https://github.com/r33net/ghostdrop/issues",
+  "keywords": [
+    "secret",
+    "one-time",
+    "password",
+    "sharing",
+    "encryption",
+    "post-quantum",
+    "x-wing",
+    "cli"
+  ],
+  "files": [
+    "NOTICE",
+    "cli/",
+    "public/js/crypto.js",
+    "public/js/pow.js",
+    "public/js/vendor/"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "ghostdrop": "cli/ghostdrop.mjs"

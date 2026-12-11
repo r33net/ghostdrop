@@ -4,8 +4,11 @@
 # Needs: a server with ports 80 and 443 free and reachable from the internet,
 # and a DNS record (A/AAAA) of your domain pointing to it.
 #
-#   cp docker/.env.example docker/.env        # set GHOSTDROP_DOMAIN and ACME_EMAIL
-#   docker compose -f docker/compose.nginx.yml --env-file docker/.env up -d --build
+#   cp .env.example .env        # set GHOSTDROP_DOMAIN and ACME_EMAIL
+#   docker compose -f compose.nginx.yml up -d
+#
+# The image comes from Docker Hub (r33net/ghostdrop, also ghcr.io/r33net/ghostdrop).
+# Pin a version or use your own build with GHOSTDROP_IMAGE in .env.
 #
 # Instructions: docker/README.md
 
@@ -36,7 +39,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      DEFAULT_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in docker/.env}
+      DEFAULT_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
     volumes:
       - certs:/etc/nginx/certs
       - html:/usr/share/nginx/html
@@ -46,10 +49,7 @@ services:
       - nginx-proxy
 
   ghostdrop:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-    image: ${GHOSTDROP_IMAGE:-ghostdrop}
+    image: ${GHOSTDROP_IMAGE:-r33net/ghostdrop:latest}
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -58,7 +58,7 @@ services:
     mem_limit: 256m
     environment:
       # Read by nginx-proxy and acme-companion.
-      VIRTUAL_HOST: ${GHOSTDROP_DOMAIN:?set GHOSTDROP_DOMAIN in docker/.env}
+      VIRTUAL_HOST: ${GHOSTDROP_DOMAIN:?set GHOSTDROP_DOMAIN in .env}
       VIRTUAL_PORT: "80"
       LETSENCRYPT_HOST: ${GHOSTDROP_DOMAIN}
       # ghostdrop sends its own Strict-Transport-Security header.

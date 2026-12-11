@@ -10,7 +10,8 @@
 <meta name="color-scheme" content="light dark">
 <title>ghostdrop: hand over secrets once</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/ghostdrop.css?v=21">
+<link rel="stylesheet" href="css/ghostdrop.css?v=22">
+<script src="js/theme.js?v=22"></script>
 </head>
 <body>
 <div class="page">
@@ -29,9 +30,12 @@
     <a href="https://ghostdrop.de/" rel="noopener">ghostdrop.de</a>
   </nav>
   <!-- /site:nav -->
-  <div class="lang" role="group" aria-label="Language">
-    <button type="button" data-lang="de">DE</button>
-    <button type="button" data-lang="en">EN</button>
+  <div class="tools">
+    <!-- site:tools -->
+    <button type="button" class="switch" data-lang-toggle><span data-lang-code="de">DE</span><span aria-hidden="true">/</span><span data-lang-code="en">EN</span></button>
+    <button type="button" class="switch" data-theme-toggle>
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></svg>
+    </button>
   </div>
 </header>
 
@@ -332,6 +336,6 @@
 
 </div>
 <script src="config.js?v=2"></script>
-<script type="module" src="js/app.js?v=21"></script>
+<script type="module" src="js/app.js?v=22"></script>
 </body>
 </html>

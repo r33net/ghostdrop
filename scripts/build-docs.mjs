@@ -21,7 +21,7 @@ const viewBox = svgBody.match(/viewBox="([^"]+)"/)[1];
 const [x, y, width, height] = viewBox.split(' ').map(Number);
 
 const light = between(css, ':root {', '}');
-const dark = between(css, '@media (prefers-color-scheme: dark) {\n  :root {', '}');
+const dark = between(css, '@media (prefers-color-scheme: dark) {\n  :root:not([data-theme="light"]) {', '}');
 const rules = between(css, '/* docs-svg:start */', '/* docs-svg:end */');
 
 for (const lang of Object.keys(texts)) {

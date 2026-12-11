@@ -3,17 +3,17 @@
 # 127.0.0.1:8080 only; your proxy terminates TLS and passes the client
 # address in X-Forwarded-For.
 #
-#   docker compose -f docker/compose.proxy.yml up -d --build
+#   docker compose -f compose.proxy.yml up -d
 #
 # Proxy on another machine? Set GHOSTDROP_BIND to this host's LAN address and
-# GHOSTDROP_TRUSTED_PROXIES to the proxy's address (docker/.env).
+# GHOSTDROP_TRUSTED_PROXIES to the proxy's address (.env next to this file).
+# The image comes from Docker Hub (r33net/ghostdrop, also ghcr.io/r33net/ghostdrop).
+# Pin a version or use your own build with GHOSTDROP_IMAGE in .env.
+#
 # Instructions and proxy examples: docker/README.md, docker/nginx.example.conf
 services:
   ghostdrop:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-    image: ${GHOSTDROP_IMAGE:-ghostdrop}
+    image: ${GHOSTDROP_IMAGE:-r33net/ghostdrop:latest}
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

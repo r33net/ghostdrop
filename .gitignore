@@ -5,6 +5,5 @@ api/data/*
 .DS_Store
 .wrangler/
 docker/.env
-dist/
-instance/
+*.tgz
 worker/wrangler.jsonc

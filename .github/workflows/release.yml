@@ -1,7 +1,9 @@
 # A tag like v0.1.0 publishes the image for amd64 and arm64 to Docker Hub and
-# GHCR and attaches the download for PHP hosts to a GitHub release.
-# The registry token lives in the environment "release", which only tags
-# matching v* may use.
+# GHCR, the command line as ghostdrop-cli to npm, and attaches the download
+# for PHP hosts to a GitHub release.
+# The tokens (DOCKERHUB_TOKEN, NPM_TOKEN) live in the environment "release",
+# which only tags matching v* may use. Without NPM_TOKEN the npm step is
+# skipped.
 name: Release
 
 on:
@@ -26,6 +28,7 @@ jobs:
     permissions:
       contents: write
       packages: write
+      id-token: write # provenance statement for the npm package
     env:
       TAG: ${{ github.ref_name }}
     steps:
@@ -64,6 +67,20 @@ jobs:
             --build-arg "CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --provenance=mode=max --sbom=true \
             --push "$@" .
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Publish the command line to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "no NPM_TOKEN, skipping"; exit 0; fi
+          # Running the release again must not fail on a version that is out already.
+          if npm view "ghostdrop-cli@$VERSION" version >/dev/null 2>&1; then echo "ghostdrop-cli@$VERSION is published already"; exit 0; fi
+          case $VERSION in *[!0-9.]*) dist=next ;; *) dist=latest ;; esac
+          npm publish --provenance --access public --tag "$dist"
       - name: Download for PHP hosts
         env:
           VERSION: ${{ steps.version.outputs.version }}
