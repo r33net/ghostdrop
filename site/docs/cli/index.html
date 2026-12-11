@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en" data-title-de="Kommandozeile · ghostdrop Doku" data-title-en="Command line · ghostdrop docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="The ghostdrop command-line tool: send, open, request and collect secrets from a terminal or a script.">
+<meta name="color-scheme" content="light dark">
+<title>Command line · ghostdrop docs</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/ghostdrop.css?v=20">
+</head>
+<body>
+<div class="page page-docs">
+
+<header class="head">
+  <a class="brand" href="../../" aria-label="ghostdrop">
+    <svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-3.4-3-3.3 3-3.3-3-3.3 3-3.3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2.4"/>
+      <circle cx="12.5" cy="14.5" r="1.6" fill="currentColor"/>
+      <circle cx="19.5" cy="14.5" r="1.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-name">ghostdrop</span>
+  </a>
+  <nav class="nav" aria-label="ghostdrop">
+    <a href="../../" data-i18n="nav.tool">Tool</a>
+    <a href="../../docs/" aria-current="page" data-i18n="nav.docs">Docs</a>
+    <a href="../../faq/" data-i18n="nav.faq">FAQ</a>
+    <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="nav.source">GitHub</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="de">DE</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</header>
+
+<div class="docs">
+  <nav class="docnav" aria-label="Documentation">
+    <p class="docnav-group"><span lang="de">Benutzen</span><span lang="en">Using it</span></p>
+    <ul>
+      <li><a href="../"><span lang="de">Überblick</span><span lang="en">Overview</span></a></li>
+      <li><a href="../send/"><span lang="de">Senden</span><span lang="en">Send</span></a></li>
+      <li><a href="../request/"><span lang="de">Anfordern</span><span lang="en">Request</span></a></li>
+      <li><a href="../security/"><span lang="de">Sicherheit</span><span lang="en">Security</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Werkzeuge</span><span lang="en">Tools</span></p>
+    <ul>
+      <li><a href="../cli/" aria-current="page"><span lang="de">Kommandozeile</span><span lang="en">Command line</span></a></li>
+      <li><a href="../chat/"><span lang="de">Slack, Teams und Co.</span><span lang="en">Slack, Teams and others</span></a></li>
+      <li><a href="../api/"><span lang="de">API</span><span lang="en">API</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Selbst betreiben</span><span lang="en">Run it yourself</span></p>
+    <ul>
+      <li><a href="../self-hosting/"><span lang="de">Überblick und PHP</span><span lang="en">Overview and PHP</span></a></li>
+      <li><a href="../cloudflare/"><span lang="de">Cloudflare</span><span lang="en">Cloudflare</span></a></li>
+      <li><a href="../docker/"><span lang="de">Docker</span><span lang="en">Docker</span></a></li>
+      <li><a href="../tls/"><span lang="de">HTTPS und Zertifikate</span><span lang="en">HTTPS and certificates</span></a></li>
+      <li><a href="../configuration/"><span lang="de">Konfiguration</span><span lang="en">Configuration</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Hintergrund</span><span lang="en">Background</span></p>
+    <ul>
+      <li><a href="../crypto/"><span lang="de">Kryptografie</span><span lang="en">Cryptography</span></a></li>
+    </ul>
+  </nav>
+
+  <main class="prose">
+<div lang="de">
+<h1>Kommandozeile</h1>
+<p class="lead">Dasselbe wie im Browser, aus dem Terminal und aus Skripten. Ein Link von der Kommandozeile öffnet sich im Browser und umgekehrt.</p>
+
+<h2>Installieren</h2>
+<p>Du brauchst Node.js 20 oder neuer. Weitere Pakete lädt das Werkzeug nicht nach.</p>
+<pre><code>git clone https://github.com/r33net/ghostdrop
+cd ghostdrop
+npm link            # makes the command &quot;ghostdrop&quot; available
+ghostdrop --help</code></pre>
+<p>Ohne <code>npm link</code> geht es auch: <code>node cli/ghostdrop.mjs --help</code>.</p>
+
+<h2>Senden</h2>
+<p>Das Geheimnis kommt über die Standardeingabe, aus einer Datei oder aus einer verdeckten Eingabe. Als Argument nimmt das Werkzeug es nicht an, weil es sonst im Verlauf der Shell und in der Prozessliste stünde.</p>
+<pre><code># from a pipe
+echo -n &quot;hunter2&quot; | ghostdrop send
+
+# from a file, valid for one hour
+ghostdrop send --file psk.txt --ttl 1h
+
+# typed into a hidden prompt
+ghostdrop send</code></pre>
+<pre><code>Link:     https://ghostdrop.de/#s/Gf…Tg/8vK…Qw
+Password: dnyv-2kvz-27w5-pgur
+
+Pass link and password on by two different routes.
+Valid until 2026-12-11T22:00:00Z, opens once.</code></pre>
+<table>
+  <thead><tr><th>Option</th><th>Bedeutung</th></tr></thead>
+  <tbody>
+    <tr><th><code>--ttl 1h|1d|7d</code></th><td>Gültigkeit, Standard 1 Tag. Auch Sekunden sind möglich.</td></tr>
+    <tr><th><code>--no-password</code></th><td>Kein Passwort, der Link allein genügt.</td></tr>
+    <tr><th><code>--ask-password</code></th><td>Eigenes Passwort verdeckt eintippen.</td></tr>
+    <tr><th><code>--file &lt;Pfad&gt;</code></th><td>Geheimnis aus einer Datei lesen.</td></tr>
+    <tr><th><code>--notify</code></th><td>Link an einen Webhook posten, siehe <a href="../chat/">Slack, Teams und Co.</a></td></tr>
+    <tr><th><code>--json</code></th><td>Ausgabe für Skripte.</td></tr>
+  </tbody>
+</table>
+
+<h2>Öffnen</h2>
+<pre><code>ghostdrop open &#x27;https://ghostdrop.de/#s/Gf…Tg/8vK…Qw&#x27;</code></pre>
+<p>Setz den Link in einfache Anführungszeichen, sonst deutet die Shell das <code>#</code>. Braucht der Link ein Passwort, fragt das Werkzeug danach oder nimmt es aus <code>GHOSTDROP_PASSWORD</code>. Der Server hat das Geheimnis dann schon gelöscht: Bei einem Tippfehler fragt das Werkzeug erneut, statt abzubrechen.</p>
+
+<h2>Anfordern, antworten, abholen</h2>
+<pre><code>ghostdrop request --note &quot;PSK tunnel partner X&quot;
+ghostdrop answer &#x27;https://ghostdrop.de/#r/Ae…dQ/b3…9A&#x27; &lt; psk.txt     # the other side
+ghostdrop collect</code></pre>
+<p><code>request</code> gibt den Anfrage-Link und den Prüfcode aus. <code>collect</code> holt alle offenen Antworten ab, mit einer Kennung nur diese eine. <code>forget &lt;Kennung&gt;</code> zieht eine Anfrage zurück.</p>
+
+<h2>Lesebestätigung</h2>
+<p><code>ghostdrop status</code> zeigt für alles, was du von diesem Rechner gesendet hast, ob es noch wartet, wann es geöffnet wurde oder ob es abgelaufen ist.</p>
+<p><code>ghostdrop revoke &lt;Kennung&gt;</code> löscht ein Geheimnis vom Server, solange es niemand geöffnet hat. Die Kennung steht in der Ausgabe von <code>status</code>. Wurde der Link schon geöffnet, meldet der Befehl den Zeitpunkt und endet mit Fehlercode 1.</p>
+
+<h2>In Skripten</h2>
+<pre><code>link=$(pwgen 32 1 | ghostdrop send --no-password --ttl 1h --json | jq -r .link)</code></pre>
+<p>Mit <code>--json</code> kommt genau eine Zeile JSON auf die Standardausgabe. Fehler gehen auf die Fehlerausgabe, der Rückgabewert ist dann 1.</p>
+
+<h2>Eigene Instanz</h2>
+<pre><code>export GHOSTDROP_SERVER=https://secrets.example.org</code></pre>
+<p>Oder je Aufruf mit <code>--server</code>. Beim Öffnen und Antworten steht die Instanz schon im Link.</p>
+<p>Nutzt deine Instanz ein Zertifikat einer eigenen Zertifizierungsstelle, dann nenn Node deren Datei: <code>export NODE_EXTRA_CA_CERTS=/pfad/zur/ca.pem</code>. Sonst lehnt das Werkzeug die Verbindung ab. Die Prüfung abschalten solltest du nicht.</p>
+
+<h2>Was auf dem Rechner liegt</h2>
+<p>Die Datei <code>~/.config/ghostdrop/state.json</code> (unter Windows in <code>%APPDATA%</code>) enthält die privaten Schlüssel deiner offenen Anfragen und die Token für die Lesebestätigung. Sie ist nur für dich lesbar (Modus 600). Geheimnisse und Links stehen nicht darin. Mit <code>GHOSTDROP_STATE</code> legst du sie woanders hin.</p>
+</div>
+
+<div lang="en">
+<h1>Command line</h1>
+<p class="lead">The same as in the browser, from the terminal and from scripts. A link made on the command line opens in the browser and the other way round.</p>
+
+<h2>Install</h2>
+<p>You need Node.js 20 or newer. The tool downloads no further packages.</p>
+<pre><code>git clone https://github.com/r33net/ghostdrop
+cd ghostdrop
+npm link            # makes the command &quot;ghostdrop&quot; available
+ghostdrop --help</code></pre>
+<p>It also works without <code>npm link</code>: <code>node cli/ghostdrop.mjs --help</code>.</p>
+
+<h2>Send</h2>
+<p>The secret comes from standard input, from a file or from a hidden prompt. The tool does not take it as an argument, because it would end up in the shell history and the process list.</p>
+<pre><code># from a pipe
+echo -n &quot;hunter2&quot; | ghostdrop send
+
+# from a file, valid for one hour
+ghostdrop send --file psk.txt --ttl 1h
+
+# typed into a hidden prompt
+ghostdrop send</code></pre>
+<pre><code>Link:     https://ghostdrop.de/#s/Gf…Tg/8vK…Qw
+Password: dnyv-2kvz-27w5-pgur
+
+Pass link and password on by two different routes.
+Valid until 2026-12-11T22:00:00Z, opens once.</code></pre>
+<table>
+  <thead><tr><th>Option</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><th><code>--ttl 1h|1d|7d</code></th><td>Validity, 1 day by default. Seconds work too.</td></tr>
+    <tr><th><code>--no-password</code></th><td>No password, the link alone is enough.</td></tr>
+    <tr><th><code>--ask-password</code></th><td>Type your own password into a hidden prompt.</td></tr>
+    <tr><th><code>--file &lt;path&gt;</code></th><td>Read the secret from a file.</td></tr>
+    <tr><th><code>--notify</code></th><td>Post the link to a webhook, see <a href="../chat/">Slack, Teams and others</a>.</td></tr>
+    <tr><th><code>--json</code></th><td>Output for scripts.</td></tr>
+  </tbody>
+</table>
+
+<h2>Open</h2>
+<pre><code>ghostdrop open &#x27;https://ghostdrop.de/#s/Gf…Tg/8vK…Qw&#x27;</code></pre>
+<p>Put the link in single quotes, otherwise the shell interprets the <code>#</code>. If the link needs a password, the tool asks for it or takes it from <code>GHOSTDROP_PASSWORD</code>. By then the server has deleted the secret: after a typo the tool asks again instead of giving up.</p>
+
+<h2>Request, answer, collect</h2>
+<pre><code>ghostdrop request --note &quot;PSK tunnel partner X&quot;
+ghostdrop answer &#x27;https://ghostdrop.de/#r/Ae…dQ/b3…9A&#x27; &lt; psk.txt     # the other side
+ghostdrop collect</code></pre>
+<p><code>request</code> prints the request link and the check code. <code>collect</code> fetches all open answers, or just one when you name its id. <code>forget &lt;id&gt;</code> withdraws a request.</p>
+
+<h2>Read receipt</h2>
+<p><code>ghostdrop status</code> shows for everything you sent from this machine whether it is still waiting, when it was opened or whether it expired.</p>
+<p><code>ghostdrop revoke &lt;id&gt;</code> deletes a secret from the server as long as nobody has opened it. The id is in the output of <code>status</code>. If the link has been opened, the command reports the time and exits with code 1.</p>
+
+<h2>In scripts</h2>
+<pre><code>link=$(pwgen 32 1 | ghostdrop send --no-password --ttl 1h --json | jq -r .link)</code></pre>
+<p>With <code>--json</code> exactly one line of JSON goes to standard output. Errors go to standard error and the exit code is 1.</p>
+
+<h2>Your own instance</h2>
+<pre><code>export GHOSTDROP_SERVER=https://secrets.example.org</code></pre>
+<p>Or per call with <code>--server</code>. When opening and answering, the instance is already part of the link.</p>
+<p>If your instance uses a certificate from a certificate authority of your own, tell Node where its file is: <code>export NODE_EXTRA_CA_CERTS=/path/to/ca.pem</code>. Otherwise the tool refuses the connection. Do not switch the check off.</p>
+
+<h2>What stays on the machine</h2>
+<p>The file <code>~/.config/ghostdrop/state.json</code> (on Windows in <code>%APPDATA%</code>) holds the private keys of your open requests and the tokens for read receipts. Only you can read it (mode 600). It contains neither secrets nor links. <code>GHOSTDROP_STATE</code> moves it elsewhere.</p>
+</div>
+
+<nav class="pager" aria-label="Pages">
+  <a class="pager-prev" href="../security/"><span lang="de">Sicherheit</span><span lang="en">Security</span></a>
+  <a class="pager-next" href="../chat/"><span lang="de">Slack, Teams und Co.</span><span lang="en">Slack, Teams and others</span></a>
+</nav>
+  </main>
+</div>
+
+<footer class="foot">
+  <span><a href="https://github.com/r33net/ghostdrop" rel="noopener">ghostdrop</a> <span data-i18n="foot.by">by</span> <a href="https://www.r33net.de/" rel="noopener">r33net.de</a>, <span data-i18n="foot.license">open source under Apache-2.0</span></span>
+  <span class="foot-legal">
+    <a id="foot-imprint" hidden data-i18n="foot.imprint"></a>
+    <a id="foot-privacy" hidden data-i18n="foot.privacy"></a>
+  </span>
+</footer>
+
+</div>
+<script src="../../config.js?v=2"></script>
+<script type="module" src="../../js/page.js?v=20"></script>
+</body>
+</html>

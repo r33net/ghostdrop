@@ -1,0 +1,43 @@
+// Cloudflare Workers configuration for ghostdrop.
+// Copy to wrangler.jsonc, fill in the database id, then:
+//   npx wrangler d1 create ghostdrop
+//   npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc
+//   npx wrangler deploy -c worker/wrangler.jsonc
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ghostdrop",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+
+  // The page. Requests to /api/ go to the Worker, everything else is served
+  // straight from public/ including the headers in public/_headers.
+  "assets": {
+    "directory": "../public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ghostdrop",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Removes expired entries every 15 minutes.
+  "triggers": { "crons": ["*/15 * * * *"] },
+
+  // Optional settings, shown with their defaults.
+  "vars": {
+    "TTL_OPTIONS": "3600,86400,604800",
+    "POW_BITS": "16",
+    "RATE_WRITE": "30",
+    "RATE_READ": "300",
+    "RECEIPT_DAYS": "7"
+  }
+
+  // Your own domain:
+  // "routes": [{ "pattern": "ghostdrop.example", "custom_domain": true }]
+}

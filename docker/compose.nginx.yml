@@ -1,0 +1,83 @@
+# ghostdrop with nginx: nginx-proxy routes the domain to ghostdrop, and
+# acme-companion fetches and renews the Let's Encrypt certificate.
+#
+# Needs: a server with ports 80 and 443 free and reachable from the internet,
+# and a DNS record (A/AAAA) of your domain pointing to it.
+#
+#   cp docker/.env.example docker/.env        # set GHOSTDROP_DOMAIN and ACME_EMAIL
+#   docker compose -f docker/compose.nginx.yml --env-file docker/.env up -d --build
+#
+# Instructions: docker/README.md
+
+services:
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy:1.11
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # ghostdrop should leave no trace of who fetched what.
+      DISABLE_ACCESS_LOGS: "true"
+    volumes:
+      - certs:/etc/nginx/certs:ro
+      - html:/usr/share/nginx/html
+      # nginx-proxy reads the settings of the containers through the Docker socket.
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+    labels:
+      # Tells acme-companion which container to reload after a new certificate.
+      - com.github.nginx-proxy.nginx
+
+  acme-companion:
+    image: nginxproxy/acme-companion:2.8
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      DEFAULT_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in docker/.env}
+    volumes:
+      - certs:/etc/nginx/certs
+      - html:/usr/share/nginx/html
+      - acme:/etc/acme.sh
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - nginx-proxy
+
+  ghostdrop:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: ${GHOSTDROP_IMAGE:-ghostdrop}
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]
+    mem_limit: 256m
+    environment:
+      # Read by nginx-proxy and acme-companion.
+      VIRTUAL_HOST: ${GHOSTDROP_DOMAIN:?set GHOSTDROP_DOMAIN in docker/.env}
+      VIRTUAL_PORT: "80"
+      LETSENCRYPT_HOST: ${GHOSTDROP_DOMAIN}
+      # ghostdrop sends its own Strict-Transport-Security header.
+      HSTS: "off"
+      # Do not show the nginx version in the Server header.
+      SERVER_TOKENS: "off"
+      # ghostdrop settings, all optional.
+      GHOSTDROP_TRUSTED_PROXIES: ${GHOSTDROP_TRUSTED_PROXIES:-}
+      GHOSTDROP_IP_HEADER: ${GHOSTDROP_IP_HEADER:-}
+      GHOSTDROP_TTL_OPTIONS: ${GHOSTDROP_TTL_OPTIONS:-}
+      GHOSTDROP_POW_BITS: ${GHOSTDROP_POW_BITS:-}
+      GHOSTDROP_RATE_WRITE: ${GHOSTDROP_RATE_WRITE:-}
+      GHOSTDROP_RATE_READ: ${GHOSTDROP_RATE_READ:-}
+      GHOSTDROP_RECEIPT_DAYS: ${GHOSTDROP_RECEIPT_DAYS:-}
+    volumes:
+      - data:/var/lib/ghostdrop
+
+volumes:
+  data:
+  certs:
+  html:
+  acme:

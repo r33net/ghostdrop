@@ -1,0 +1,7 @@
+# Caddy in front of the ghostdrop container from compose.proxy.yml.
+# Caddy fetches and renews the certificate on its own, redirects http to
+# https and passes the client address in X-Forwarded-For. Without a "log"
+# directive it writes no access log; keep it that way.
+ghostdrop.example.org {
+	reverse_proxy 127.0.0.1:8080
+}

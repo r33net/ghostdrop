@@ -1,0 +1,11 @@
+ghostdrop
+Copyright 2026 Rene Dreher (r33net)
+https://www.r33net.de/
+https://github.com/r33net/ghostdrop
+
+This product bundles the following third-party software in
+public/js/vendor/noble.js:
+
+  @noble/post-quantum, @noble/curves, @noble/hashes
+  Copyright (c) Paul Miller (https://paulmillr.com)
+  MIT License, see public/js/vendor/noble.LICENSE.txt

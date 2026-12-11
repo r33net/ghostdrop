@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-title-de="Senden · ghostdrop Doku" data-title-en="Send · ghostdrop docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Send a secret with ghostdrop: password options, validity, read receipt.">
+<meta name="color-scheme" content="light dark">
+<title>Send · ghostdrop docs</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/ghostdrop.css?v=20">
+</head>
+<body>
+<div class="page page-docs">
+
+<header class="head">
+  <a class="brand" href="../../" aria-label="ghostdrop">
+    <svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-3.4-3-3.3 3-3.3-3-3.3 3-3.3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2.4"/>
+      <circle cx="12.5" cy="14.5" r="1.6" fill="currentColor"/>
+      <circle cx="19.5" cy="14.5" r="1.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-name">ghostdrop</span>
+  </a>
+  <nav class="nav" aria-label="ghostdrop">
+    <a href="../../" data-i18n="nav.tool">Tool</a>
+    <a href="../../docs/" aria-current="page" data-i18n="nav.docs">Docs</a>
+    <a href="../../faq/" data-i18n="nav.faq">FAQ</a>
+    <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="nav.source">GitHub</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="de">DE</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</header>
+
+<div class="docs">
+  <nav class="docnav" aria-label="Documentation">
+    <p class="docnav-group"><span lang="de">Benutzen</span><span lang="en">Using it</span></p>
+    <ul>
+      <li><a href="../"><span lang="de">Überblick</span><span lang="en">Overview</span></a></li>
+      <li><a href="../send/" aria-current="page"><span lang="de">Senden</span><span lang="en">Send</span></a></li>
+      <li><a href="../request/"><span lang="de">Anfordern</span><span lang="en">Request</span></a></li>
+      <li><a href="../security/"><span lang="de">Sicherheit</span><span lang="en">Security</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Werkzeuge</span><span lang="en">Tools</span></p>
+    <ul>
+      <li><a href="../cli/"><span lang="de">Kommandozeile</span><span lang="en">Command line</span></a></li>
+      <li><a href="../chat/"><span lang="de">Slack, Teams und Co.</span><span lang="en">Slack, Teams and others</span></a></li>
+      <li><a href="../api/"><span lang="de">API</span><span lang="en">API</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Selbst betreiben</span><span lang="en">Run it yourself</span></p>
+    <ul>
+      <li><a href="../self-hosting/"><span lang="de">Überblick und PHP</span><span lang="en">Overview and PHP</span></a></li>
+      <li><a href="../cloudflare/"><span lang="de">Cloudflare</span><span lang="en">Cloudflare</span></a></li>
+      <li><a href="../docker/"><span lang="de">Docker</span><span lang="en">Docker</span></a></li>
+      <li><a href="../tls/"><span lang="de">HTTPS und Zertifikate</span><span lang="en">HTTPS and certificates</span></a></li>
+      <li><a href="../configuration/"><span lang="de">Konfiguration</span><span lang="en">Configuration</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Hintergrund</span><span lang="en">Background</span></p>
+    <ul>
+      <li><a href="../crypto/"><span lang="de">Kryptografie</span><span lang="en">Cryptography</span></a></li>
+    </ul>
+  </nav>
+
+  <main class="prose">
+<div lang="de">
+<h1>Senden</h1>
+<p class="lead">Du hast das Geheimnis und willst es jemandem geben.</p>
+<ol>
+  <li>Tipp das Geheimnis ein. Erlaubt ist Text bis 10.000 Bytes.</li>
+  <li>Wähl das Passwort zum Entschlüsseln (siehe unten).</li>
+  <li>Wähl die Gültigkeit: So lange liegt das Geheimnis höchstens auf dem Server.</li>
+  <li>Klick auf „Link erzeugen“.</li>
+  <li>Gib Link und Passwort auf zwei verschiedenen Wegen weiter, zum Beispiel den Link per Mail und das Passwort am Telefon.</li>
+</ol>
+
+<h2>Passwort zum Entschlüsseln</h2>
+<table>
+  <thead><tr><th>Auswahl</th><th>Was passiert</th><th>Wofür</th></tr></thead>
+  <tbody>
+    <tr><th>Automatisch erzeugen</th><td>ghostdrop erzeugt 16 Zeichen in vier Gruppen und zeigt sie getrennt vom Link an.</td><td>Standard. Wer nur den Link mitliest, kann nichts lesen.</td></tr>
+    <tr><th>Eigenes Passwort</th><td>Du tippst ein Passwort, das der Empfänger schon kennt oder das ihr verabredet.</td><td>Wenn es einen gemeinsamen Begriff gibt. Wähl ihn lang.</td></tr>
+    <tr><th>Ohne Passwort</th><td>Der Link allein genügt.</td><td>Nur wenn der Weg des Links sicher ist oder das Geheimnis wenig wert.</td></tr>
+  </tbody>
+</table>
+<p>Das Passwort verlässt deinen Browser nicht. Es geht in die Ableitung des Schlüssels ein, der Server kann es nicht prüfen und nicht zurücksetzen.</p>
+
+<h2 id="link">Was im Link steht</h2>
+<p><img class="docs-figure" src="../../img/link.svg" width="360" height="96" alt="Ein Einmal-Link in drei Teilen: Adresse der Instanz, dahinter nach dem Zeichen # die Kennung und der Schlüssel."></p>
+<ol>
+  <li><strong>Adresse der Instanz.</strong> Nur diesen Teil sendet der Browser beim Aufruf an den Server.</li>
+  <li><strong>Kennung.</strong> Sie steht schon hinter dem <code>#</code>. Die Seite fragt damit den verschlüsselten Text ab, sobald der Empfänger auf „Geheimnis anzeigen“ klickt.</li>
+  <li><strong>Schlüssel.</strong> Er verlässt den Browser nicht und entschlüsselt dort.</li>
+</ol>
+<p>Die gestrichelte Linie markiert das <code>#</code>: Alles rechts davon überträgt kein Browser von sich aus. Ein Anfrage-Link sieht genauso aus, beginnt aber mit <code>#r</code> und trägt an dritter Stelle den Prüfcode statt eines Schlüssels.</p>
+
+<h2>Was der Empfänger sieht</h2>
+<p>Er öffnet den Link und sieht zuerst nur einen Knopf. Erst der Klick auf „Geheimnis anzeigen“ holt den verschlüsselten Text ab. In diesem Moment löscht der Server seine Kopie. Danach fragt die Seite nach dem Passwort, falls eines gesetzt ist. Ein falsches Passwort kann er beliebig oft korrigieren, solange die Seite offen bleibt.</p>
+<p>Ein zweiter Aufruf desselben Links zeigt: nicht mehr vorhanden. Der Server sagt dabei nicht, ob das Geheimnis abgerufen wurde oder abgelaufen ist.</p>
+
+<h2 id="receipt">Lesebestätigung</h2>
+<p>Unter „Deine gesendeten Geheimnisse“ steht zu jedem Link, ob er noch wartet, wann er geöffnet wurde oder ob er ungeöffnet abgelaufen ist. Der Server merkt sich dafür nur den Zeitpunkt des Abrufs, nichts über den Abrufenden.</p>
+<ul>
+  <li>Die Liste liegt nur in diesem Browser. Sie enthält weder das Geheimnis noch den Link.</li>
+  <li>Die Bestätigung bleibt nach Ablauf des Geheimnisses noch 7 Tage abrufbar (einstellbar vom Betreiber).</li>
+  <li>Sie sagt, dass jemand abgerufen hat, aber nicht wer. Meldet dein Empfänger „schon verbraucht“, obwohl er es nicht war, dann behandle das Geheimnis als bekannt und ändere es.</li>
+</ul>
+
+<h2 id="revoke">Zurückrufen</h2>
+<p>Falscher Empfänger, falsches Passwort eingefügt? Solange niemand den Link geöffnet hat, löschst du das Geheimnis in derselben Liste mit „Zurückrufen“ vom Server. Der Link führt danach ins Leere.</p>
+<ul>
+  <li>Zurückrufen geht nur aus dem Browser, der gesendet hat. Nur dort liegt der Nachweis, dass das Geheimnis von dir stammt.</li>
+  <li>Wurde der Link schon geöffnet, ist es zu spät. Die Liste zeigt dir dann den Zeitpunkt des Abrufs.</li>
+  <li>Wer den Link nach dem Zurückrufen öffnet, sieht dasselbe wie bei einem verbrauchten oder abgelaufenen Link.</li>
+  <li>„Aus Liste entfernen“ löscht nur den Eintrag in deinem Browser. Das Geheimnis auf dem Server bleibt davon unberührt.</li>
+</ul>
+
+<h2>Grenzen</h2>
+<ul>
+  <li>Nur Text, höchstens 10.000 Bytes. Dateien überträgt ghostdrop nicht.</li>
+  <li>Jeder Link funktioniert genau einmal. Für zwei Empfänger erzeugst du zwei Links.</li>
+  <li>Die wählbaren Gültigkeiten legt der Betreiber fest, im Standard 1 Stunde, 1 Tag und 7 Tage.</li>
+</ul>
+</div>
+
+<div lang="en">
+<h1>Send</h1>
+<p class="lead">You have the secret and want to give it to someone.</p>
+<ol>
+  <li>Type the secret. Text of up to 10,000 bytes is allowed.</li>
+  <li>Choose the password for decryption (see below).</li>
+  <li>Choose the validity: the longest the secret stays on the server.</li>
+  <li>Click “Create link”.</li>
+  <li>Pass on the link and the password by two different routes, for example the link by mail and the password on the phone.</li>
+</ol>
+
+<h2>Password for decryption</h2>
+<table>
+  <thead><tr><th>Choice</th><th>What happens</th><th>Good for</th></tr></thead>
+  <tbody>
+    <tr><th>Generate automatically</th><td>ghostdrop generates 16 characters in four groups and shows them apart from the link.</td><td>The default. Someone who only reads the link cannot read the content.</td></tr>
+    <tr><th>Own password</th><td>You type a password the recipient already knows or that you agree on.</td><td>When you share a phrase. Make it long.</td></tr>
+    <tr><th>No password</th><td>The link alone is enough.</td><td>Only when the route of the link is safe or the secret is worth little.</td></tr>
+  </tbody>
+</table>
+<p>The password does not leave your browser. It goes into the key derivation; the server can neither check nor reset it.</p>
+
+<h2 id="link-en">What the link holds</h2>
+<p><img class="docs-figure" src="../../img/link.svg" width="360" height="96" alt="A one-time link in three parts: the address of the instance, then after the # sign the id and the key."></p>
+<ol>
+  <li><strong>Address of the instance.</strong> This is the only part the browser sends to the server when the link is opened.</li>
+  <li><strong>Id.</strong> It already sits behind the <code>#</code>. The page uses it to fetch the encrypted text once the recipient clicks “Show secret”.</li>
+  <li><strong>Key.</strong> It does not leave the browser and decrypts there.</li>
+</ol>
+<p>The dashed line marks the <code>#</code>: no browser transmits anything to its right on its own. A request link looks the same, but starts with <code>#r</code> and carries the check code in third place instead of a key.</p>
+
+<h2>What the recipient sees</h2>
+<p>They open the link and first see a single button. Only the click on “Show secret” fetches the encrypted text. At that moment the server deletes its copy. Then the page asks for the password if one was set. A wrong password can be corrected as often as needed while the page stays open.</p>
+<p>A second visit to the same link shows: no longer there. The server does not say whether the secret was fetched or has expired.</p>
+
+<h2 id="receipt-en">Read receipt</h2>
+<p>“Your sent secrets” shows for each link whether it is still waiting, when it was opened or whether it expired unopened. For this the server keeps only the time of the fetch, nothing about who fetched.</p>
+<ul>
+  <li>The list exists only in this browser. It holds neither the secret nor the link.</li>
+  <li>The receipt stays available for 7 days after the secret's expiry (the operator can change that).</li>
+  <li>It tells you that someone fetched the secret, not who. If your recipient reports “already used” and it was not them, treat the secret as known and change it.</li>
+</ul>
+
+<h2 id="revoke-en">Revoking</h2>
+<p>Wrong recipient, wrong password pasted? As long as nobody has opened the link, “Revoke” in the same list deletes the secret from the server. After that the link leads nowhere.</p>
+<ul>
+  <li>Revoking works only from the browser that sent the secret. Only that browser holds the proof that the secret is yours.</li>
+  <li>If the link has been opened, it is too late. The list then shows you the time of the fetch.</li>
+  <li>Someone who opens the link after a revoke sees the same as for a used or expired link.</li>
+  <li>“Remove from list” only deletes the entry in your browser. The secret on the server stays as it is.</li>
+</ul>
+
+<h2>Limits</h2>
+<ul>
+  <li>Text only, at most 10,000 bytes. ghostdrop does not transfer files.</li>
+  <li>Each link works exactly once. For two recipients create two links.</li>
+  <li>The operator sets the validities on offer, by default 1 hour, 1 day and 7 days.</li>
+</ul>
+</div>
+
+<nav class="pager" aria-label="Pages">
+  <a class="pager-prev" href="../"><span lang="de">Überblick</span><span lang="en">Overview</span></a>
+  <a class="pager-next" href="../request/"><span lang="de">Anfordern</span><span lang="en">Request</span></a>
+</nav>
+  </main>
+</div>
+
+<footer class="foot">
+  <span><a href="https://github.com/r33net/ghostdrop" rel="noopener">ghostdrop</a> <span data-i18n="foot.by">by</span> <a href="https://www.r33net.de/" rel="noopener">r33net.de</a>, <span data-i18n="foot.license">open source under Apache-2.0</span></span>
+  <span class="foot-legal">
+    <a id="foot-imprint" hidden data-i18n="foot.imprint"></a>
+    <a id="foot-privacy" hidden data-i18n="foot.privacy"></a>
+  </span>
+</footer>
+
+</div>
+<script src="../../config.js?v=2"></script>
+<script type="module" src="../../js/page.js?v=20"></script>
+</body>
+</html>

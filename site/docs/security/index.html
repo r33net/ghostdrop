@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en" data-title-de="Sicherheit · ghostdrop Doku" data-title-en="Security · ghostdrop docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="What ghostdrop protects against, where its limits are and how to use it safely.">
+<meta name="color-scheme" content="light dark">
+<title>Security · ghostdrop docs</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/ghostdrop.css?v=20">
+</head>
+<body>
+<div class="page page-docs">
+
+<header class="head">
+  <a class="brand" href="../../" aria-label="ghostdrop">
+    <svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-3.4-3-3.3 3-3.3-3-3.3 3-3.3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2.4"/>
+      <circle cx="12.5" cy="14.5" r="1.6" fill="currentColor"/>
+      <circle cx="19.5" cy="14.5" r="1.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-name">ghostdrop</span>
+  </a>
+  <nav class="nav" aria-label="ghostdrop">
+    <a href="../../" data-i18n="nav.tool">Tool</a>
+    <a href="../../docs/" aria-current="page" data-i18n="nav.docs">Docs</a>
+    <a href="../../faq/" data-i18n="nav.faq">FAQ</a>
+    <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="nav.source">GitHub</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="de">DE</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</header>
+
+<div class="docs">
+  <nav class="docnav" aria-label="Documentation">
+    <p class="docnav-group"><span lang="de">Benutzen</span><span lang="en">Using it</span></p>
+    <ul>
+      <li><a href="../"><span lang="de">Überblick</span><span lang="en">Overview</span></a></li>
+      <li><a href="../send/"><span lang="de">Senden</span><span lang="en">Send</span></a></li>
+      <li><a href="../request/"><span lang="de">Anfordern</span><span lang="en">Request</span></a></li>
+      <li><a href="../security/" aria-current="page"><span lang="de">Sicherheit</span><span lang="en">Security</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Werkzeuge</span><span lang="en">Tools</span></p>
+    <ul>
+      <li><a href="../cli/"><span lang="de">Kommandozeile</span><span lang="en">Command line</span></a></li>
+      <li><a href="../chat/"><span lang="de">Slack, Teams und Co.</span><span lang="en">Slack, Teams and others</span></a></li>
+      <li><a href="../api/"><span lang="de">API</span><span lang="en">API</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Selbst betreiben</span><span lang="en">Run it yourself</span></p>
+    <ul>
+      <li><a href="../self-hosting/"><span lang="de">Überblick und PHP</span><span lang="en">Overview and PHP</span></a></li>
+      <li><a href="../cloudflare/"><span lang="de">Cloudflare</span><span lang="en">Cloudflare</span></a></li>
+      <li><a href="../docker/"><span lang="de">Docker</span><span lang="en">Docker</span></a></li>
+      <li><a href="../tls/"><span lang="de">HTTPS und Zertifikate</span><span lang="en">HTTPS and certificates</span></a></li>
+      <li><a href="../configuration/"><span lang="de">Konfiguration</span><span lang="en">Configuration</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Hintergrund</span><span lang="en">Background</span></p>
+    <ul>
+      <li><a href="../crypto/"><span lang="de">Kryptografie</span><span lang="en">Cryptography</span></a></li>
+    </ul>
+  </nav>
+
+  <main class="prose">
+<div lang="de">
+<h1>Sicherheit</h1>
+<p class="lead">Was ghostdrop schützt, wo die Grenzen liegen und worauf du selbst achten musst.</p>
+
+<h2 id="sicher">Sicher benutzen</h2>
+<ul>
+  <li>Gib das Passwort nie auf demselben Weg weiter wie den Link. Sonst hat ein Mitleser beides.</li>
+  <li>Meldet der Empfänger, dass der Link schon verbraucht ist, dann hat ihn jemand vor ihm geöffnet. Behandle das Geheimnis als bekannt und ändere es.</li>
+  <li>Traust du dem Kanal nicht, dann lass den Empfänger <a href="../request/">anfordern</a>.</li>
+  <li>Ändere ein übergebenes Passwort dort, wo es geht, nach der ersten Anmeldung. ghostdrop schützt die Übergabe, nicht die Zeit danach.</li>
+</ul>
+
+<h2 id="schutz">Was geschützt ist</h2>
+<dl>
+  <dt>Jemand liest die Festplatte oder die Backups des Servers</dt>
+  <dd>Er sieht verschlüsselten Text, Ablaufzeiten, bei Anfragen den öffentlichen Schlüssel und für die Lesebestätigung den Zeitpunkt des Abrufs. Lesen kann er nichts davon.</dd>
+  <dt>Jemand liest den Link beim Senden mit</dt>
+  <dd>Mit Passwort kann er den Link verbrauchen, das Geheimnis aber nicht lesen. Ohne Passwort kann er es lesen. In beiden Fällen findet der Empfänger es nicht mehr vor, und du siehst den Abruf in deiner Liste.</dd>
+  <dt>Jemand liest den Anfrage-Link mit</dt>
+  <dd>Er erfährt nichts. Im Link steht nur eine Kennung und der Prüfcode eines öffentlichen Schlüssels.</dd>
+  <dt>Jemand schneidet heute mit und hat später einen Quantencomputer</dt>
+  <dd>Beim Anfordern hält X-Wing (ML-KEM-768 und X25519) die Antwort vertraulich. Beim Senden reist der Schlüssel im Link, es kommt also darauf an, wie du den Link verschickt hast.</dd>
+  <dt>Link-Vorschauen und Mail-Scanner öffnen den Link</dt>
+  <dd>Sie verbrauchen ihn nicht. Erst der Klick auf „Geheimnis anzeigen“ ruft das Geheimnis ab.</dd>
+  <dt>Fremde Skripte auf der Seite</dt>
+  <dd>Gibt es nicht. Die Content-Security-Policy erlaubt nur Skripte von derselben Adresse, es gibt kein Captcha, keine Statistik und keine Schrift von fremden Servern.</dd>
+</dl>
+
+<h2 id="grenzen">Grenzen</h2>
+<ul>
+  <li>Ein Betreiber, der verändertes JavaScript ausliefert, kann alles lesen. Das gilt für jede Webseite, die im Browser verschlüsselt. Die Content-Security-Policy der Seite sperrt fremde und eingeschleuste Skripte aus, aber der Betreiber liefert Policy und Skripte selbst. Vertraust du dem Betreiber nicht, dann <a href="../self-hosting/">betreib eine eigene Instanz</a> oder nimm die <a href="../cli/">Kommandozeile</a>: Dort läuft der Code von deiner Platte, nicht vom Server.</li>
+  <li>Wer den Anfrage-Link austauschen kann, bevor er ankommt, kann einen eigenen unterschieben. Dagegen hilft der <a href="../request/#check">Prüfcode</a>.</li>
+  <li>Der private Schlüssel einer Anfrage liegt unverschlüsselt im lokalen Speicher des Browsers, bis die Antwort geöffnet ist.</li>
+  <li>Ein schwaches eigenes Passwort schützt wenig. Wer den Link hat, kann den verschlüsselten Text abrufen und Passwörter in Ruhe durchprobieren. Das erzeugte Passwort ist dafür lang genug.</li>
+  <li>Die Lesebestätigung sagt, dass jemand abgerufen hat, aber nicht wer.</li>
+  <li>Schadsoftware auf dem Gerät des Absenders oder Empfängers liest mit. Dagegen hilft keine Verschlüsselung auf dem Transportweg.</li>
+  <li>ghostdrop hat kein unabhängiges Sicherheits-Audit. X-Wing ist noch ein Entwurf bei der IETF.</li>
+</ul>
+
+<h2>Was der Server über dich weiß</h2>
+<ul>
+  <li>Kein Konto, keine Cookies, keine Zugriffsstatistik.</li>
+  <li>Für das Limit pro Anschluss bildet der Server aus der IP-Adresse eine Prüfsumme mit einem geheimen Schlüssel, die stündlich wechselt. Die Adresse selbst speichert er nicht.</li>
+  <li>Text wird vor dem Verschlüsseln auf ein Vielfaches von 256 Bytes aufgefüllt. Der Server kann ein kurzes Passwort nicht von einem langen Schlüssel unterscheiden.</li>
+</ul>
+
+<h2>Sicherheitslücken melden</h2>
+<p>Melde sie vertraulich, wie in der <a href="https://github.com/r33net/ghostdrop/blob/main/SECURITY.md" rel="noopener">SECURITY.md</a> beschrieben, nicht als öffentliches Issue.</p>
+</div>
+
+<div lang="en">
+<h1>Security</h1>
+<p class="lead">What ghostdrop protects, where the limits are and what you have to take care of yourself.</p>
+
+<h2 id="safe-en">Using it safely</h2>
+<ul>
+  <li>Do not pass on the password the same way as the link. Otherwise someone reading along has both.</li>
+  <li>If the recipient reports that the link has already been used, someone opened it before them. Treat the secret as known and change it.</li>
+  <li>If you do not trust the channel, have the recipient send a <a href="../request/">request</a>.</li>
+  <li>Where possible, change a handed-over password after the first login. ghostdrop protects the handover, not the time after it.</li>
+</ul>
+
+<h2 id="protects-en">What is protected</h2>
+<dl>
+  <dt>Someone reads the server's disk or backups</dt>
+  <dd>They see encrypted text, expiry times, for requests the public key, and for the read receipt the time of the fetch. They cannot read any of the content.</dd>
+  <dt>Someone reads the link in send mode</dt>
+  <dd>With a password they can use the link up but cannot read the secret. Without a password they can read it. Either way the recipient finds it gone, and you see the fetch in your list.</dd>
+  <dt>Someone reads the request link</dt>
+  <dd>They learn nothing. The link holds only an id and the check code of a public key.</dd>
+  <dt>Someone records traffic today and owns a quantum computer later</dt>
+  <dd>In request mode X-Wing (ML-KEM-768 and X25519) keeps the answer confidential. In send mode the key travels in the link, so it depends on how you sent the link.</dd>
+  <dt>Link previews and mail scanners open the link</dt>
+  <dd>They do not use it up. Only the click on “Show secret” fetches the secret.</dd>
+  <dt>Third-party scripts on the page</dt>
+  <dd>There are none. The Content Security Policy allows scripts from the same address only; there is no captcha, no analytics and no font from another server.</dd>
+</dl>
+
+<h2 id="limits-en">Limits</h2>
+<ul>
+  <li>An operator who serves changed JavaScript can read everything. That holds for every web page that encrypts in the browser. The page's Content Security Policy keeps out third-party and injected scripts, but the operator serves both the policy and the scripts. If you do not trust the operator, <a href="../self-hosting/">run your own instance</a> or use the <a href="../cli/">command line</a>: there the code runs from your disk, not from the server.</li>
+  <li>Someone who can replace the request link before it arrives can put in a link of their own. The <a href="../request/#check-en">check code</a> guards against that.</li>
+  <li>The private key of a request sits unencrypted in the browser's local storage until the answer has been opened.</li>
+  <li>A weak password of your own protects little. Someone who has the link can fetch the encrypted text and try passwords at leisure. The generated password is long enough for that.</li>
+  <li>The read receipt tells you that someone fetched the secret, not who.</li>
+  <li>Malware on the sender's or recipient's device reads along. No encryption in transit helps against that.</li>
+  <li>ghostdrop has had no independent security audit. X-Wing is still a draft at the IETF.</li>
+</ul>
+
+<h2>What the server knows about you</h2>
+<ul>
+  <li>No account, no cookies, no access statistics.</li>
+  <li>For the limit per connection the server turns the IP address into a keyed checksum that changes every hour. It does not store the address itself.</li>
+  <li>Text is padded to a multiple of 256 bytes before encryption. The server cannot tell a short password from a long key.</li>
+</ul>
+
+<h2>Reporting security problems</h2>
+<p>Report it in private as described in <a href="https://github.com/r33net/ghostdrop/blob/main/SECURITY.md" rel="noopener">SECURITY.md</a>, not as a public issue.</p>
+</div>
+
+<nav class="pager" aria-label="Pages">
+  <a class="pager-prev" href="../request/"><span lang="de">Anfordern</span><span lang="en">Request</span></a>
+  <a class="pager-next" href="../cli/"><span lang="de">Kommandozeile</span><span lang="en">Command line</span></a>
+</nav>
+  </main>
+</div>
+
+<footer class="foot">
+  <span><a href="https://github.com/r33net/ghostdrop" rel="noopener">ghostdrop</a> <span data-i18n="foot.by">by</span> <a href="https://www.r33net.de/" rel="noopener">r33net.de</a>, <span data-i18n="foot.license">open source under Apache-2.0</span></span>
+  <span class="foot-legal">
+    <a id="foot-imprint" hidden data-i18n="foot.imprint"></a>
+    <a id="foot-privacy" hidden data-i18n="foot.privacy"></a>
+  </span>
+</footer>
+
+</div>
+<script src="../../config.js?v=2"></script>
+<script type="module" src="../../js/page.js?v=20"></script>
+</body>
+</html>

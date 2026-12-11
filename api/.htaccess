@@ -1,0 +1,6 @@
+# Apache: only index.php may be requested. Everything else in this folder
+# (config.php, lib.php, the data folder) stays private.
+<FilesMatch "^(?!index\.php$).+">
+    Require all denied
+</FilesMatch>
+Options -Indexes

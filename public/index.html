@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en" data-title-de="ghostdrop: Geheimnisse einmalig übergeben" data-title-en="ghostdrop: hand over secrets once">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- If the API runs on another host, add its origin to connect-src. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Hand over a password, a pre-shared key or an API key through a link that works only once. End-to-end encrypted in the browser, with a post-quantum request mode. Open source.">
+<meta name="color-scheme" content="light dark">
+<title>ghostdrop: hand over secrets once</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/ghostdrop.css?v=20">
+</head>
+<body>
+<div class="page">
+
+<header class="head">
+  <a class="brand" href="./" aria-label="ghostdrop">
+    <svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-3.4-3-3.3 3-3.3-3-3.3 3-3.3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2.4"/>
+      <circle cx="12.5" cy="14.5" r="1.6" fill="currentColor"/>
+      <circle cx="19.5" cy="14.5" r="1.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-name">ghostdrop</span>
+  </a>
+  <!-- site:nav -->
+  <nav class="nav" aria-label="ghostdrop">
+    <a href="https://ghostdrop.de/" rel="noopener">ghostdrop.de</a>
+  </nav>
+  <!-- /site:nav -->
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="de">DE</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</header>
+
+<noscript><p class="notice notice-warn">ghostdrop encrypts in your browser and needs JavaScript. / ghostdrop verschlüsselt im Browser und braucht JavaScript.</p></noscript>
+
+<main>
+
+<!-- Home: send or request -->
+<section id="view-home" hidden>
+  <p class="lead" data-i18n="lead"></p>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-send" aria-controls="panel-send" data-i18n="tab.send"></button>
+    <button type="button" role="tab" id="tab-request" aria-controls="panel-request" data-i18n="tab.request"></button>
+  </div>
+
+  <div id="panel-send" role="tabpanel" aria-labelledby="tab-send">
+    <form id="send-form" novalidate>
+      <label for="send-text" data-i18n="send.label"></label>
+      <textarea id="send-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="send.placeholder" required></textarea>
+      <p class="count" id="send-count" aria-live="polite"></p>
+
+      <fieldset class="choice">
+        <legend data-i18n="send.pwLegend"></legend>
+        <label><input type="radio" name="send-pw" value="auto" checked> <span data-i18n="send.pwAuto"></span></label>
+        <label><input type="radio" name="send-pw" value="own"> <span data-i18n="send.pwOwn"></span></label>
+        <label><input type="radio" name="send-pw" value="none"> <span data-i18n="send.pwNone"></span></label>
+      </fieldset>
+      <p class="hint" id="send-password-hint"></p>
+
+      <div class="row">
+        <div class="field" id="send-password-field" hidden>
+          <label for="send-password" data-i18n="send.password"></label>
+          <input id="send-password" type="password" autocomplete="new-password">
+        </div>
+        <div class="field field-narrow">
+          <label for="send-ttl" data-i18n="ttl"></label>
+          <select id="send-ttl"></select>
+        </div>
+        <div class="field-action">
+          <button type="submit" class="btn btn-primary" id="send-submit" data-i18n="send.submit"></button>
+        </div>
+      </div>
+
+      <p class="notice notice-warn" id="send-error" role="alert" hidden></p>
+    </form>
+
+    <div id="send-result" class="result" hidden>
+      <h2 data-i18n="send.doneTitle"></h2>
+      <div class="drop">
+        <output class="mono" id="send-link"></output>
+        <button type="button" class="btn" data-copy="send-link" data-i18n="copy"></button>
+      </div>
+      <div class="share" id="send-share" hidden>
+        <button type="button" class="btn" data-share="send" data-i18n="share.native"></button>
+        <span class="share-label" data-i18n="share.label"></span>
+      </div>
+      <div id="send-password-box" hidden>
+        <h3 class="sub" data-i18n="send.pwResultTitle"></h3>
+        <div class="drop">
+          <output class="mono" id="send-password-out"></output>
+          <button type="button" class="btn" data-copy="send-password-out" data-i18n="copy"></button>
+        </div>
+      </div>
+      <p class="expires" id="send-expires"></p>
+      <ul class="points">
+        <li data-i18n="send.done1"></li>
+        <li id="send-done-auto" data-i18n="send.doneAuto" hidden></li>
+        <li id="send-done-own" data-i18n="send.doneOwn" hidden></li>
+        <li id="send-done-none" data-i18n="send.doneNone" hidden></li>
+        <li data-i18n="send.doneReceipt"></li>
+      </ul>
+      <button type="button" class="btn" id="send-again" data-i18n="send.again"></button>
+    </div>
+
+    <section id="sent-list-wrap" class="list-wrap" hidden>
+      <div class="list-head">
+        <h2 data-i18n="sent.title"></h2>
+        <button type="button" class="btn btn-quiet" id="sent-refresh" data-i18n="list.refresh"></button>
+      </div>
+      <p class="hint" data-i18n="sent.hint"></p>
+      <ul id="sent-list" class="list"></ul>
+    </section>
+  </div>
+
+  <div id="panel-request" role="tabpanel" aria-labelledby="tab-request" hidden>
+    <p class="notice notice-warn" id="request-unavailable" data-i18n="request.unavailable" hidden></p>
+    <form id="request-form" novalidate>
+      <p data-i18n="request.intro"></p>
+      <div class="row">
+        <div class="field">
+          <label for="request-label" data-i18n="request.label"></label>
+          <input id="request-label" type="text" maxlength="80" autocomplete="off">
+        </div>
+        <div class="field field-narrow">
+          <label for="request-ttl" data-i18n="ttl"></label>
+          <select id="request-ttl"></select>
+        </div>
+      </div>
+      <p class="hint" data-i18n="request.labelHint"></p>
+      <p class="notice notice-warn" id="request-error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary" id="request-submit" data-i18n="request.submit"></button>
+    </form>
+
+    <div id="request-result" class="result" hidden>
+      <h2 data-i18n="request.doneTitle"></h2>
+      <div class="drop">
+        <output class="mono" id="request-link"></output>
+        <button type="button" class="btn" data-copy="request-link" data-i18n="copy"></button>
+      </div>
+      <div class="share" id="request-share" hidden>
+        <button type="button" class="btn" data-share="request" data-i18n="share.native"></button>
+        <span class="share-label" data-i18n="share.label"></span>
+      </div>
+      <p class="expires" id="request-expires"></p>
+      <ul class="points">
+        <li data-i18n="request.done1"></li>
+        <li data-i18n="request.done2"></li>
+        <li><span data-i18n="request.done3"></span> <span class="mono fp" id="request-fp"></span></li>
+      </ul>
+      <button type="button" class="btn" id="request-again" data-i18n="request.again"></button>
+    </div>
+
+    <section id="request-list-wrap" class="list-wrap" hidden>
+      <div class="list-head">
+        <h2 data-i18n="list.title"></h2>
+        <button type="button" class="btn btn-quiet" id="list-refresh" data-i18n="list.refresh"></button>
+      </div>
+      <p class="hint" data-i18n="list.hint"></p>
+      <ul id="request-list" class="list"></ul>
+    </section>
+  </div>
+
+  <section class="journey" aria-labelledby="journey-title">
+    <h2 id="journey-title" data-i18n="journey.title"></h2>
+    <div class="flow">
+      <svg viewBox="0 -16 480 304" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <!-- guide lines: ciphertext via the server, link directly to the recipient -->
+        <g class="flow-guide">
+          <path d="M120 92 184 62M296 62l64 30"/>
+          <path d="M106 152v44h266v-44"/>
+        </g>
+        <!-- sender -->
+        <rect x="8" y="64" width="112" height="88" rx="8"/><path d="M8 82h112"/>
+        <path class="flow-plain-s" d="M28 102h72M28 116h72M28 130h44"/>
+        <g class="flow-lock flow-lock-s"><rect x="52" y="112" width="24" height="18" rx="3"/><path d="M57 112v-5a7 7 0 0 1 14 0v5"/></g>
+        <!-- server -->
+        <rect x="184" y="14" width="112" height="84" rx="8"/><path d="M184 42h112M184 70h112"/>
+        <path d="M198 28h.01M198 56h.01M198 84h.01" stroke-width="4"/>
+        <g class="flow-stored"><rect x="226" y="47" width="28" height="18" rx="3"/><path d="M232 56h16" stroke-dasharray="2 4"/></g>
+        <g class="flow-wiped"><rect x="226" y="47" width="28" height="18" rx="3" stroke-dasharray="3 3"/><path d="M236 52l8 8M244 52l-8 8"/></g>
+        <!-- recipient -->
+        <rect x="360" y="64" width="112" height="88" rx="8"/><path d="M360 82h112"/>
+        <path class="flow-plain-r" d="M380 102h72M380 116h72M380 130h44"/>
+        <g class="flow-lock flow-lock-r"><rect x="404" y="112" width="24" height="18" rx="3"/><path d="M409 112v-5a7 7 0 0 1 14 0v5"/></g>
+        <!-- moving parts -->
+        <g class="flow-packet flow-pk1"><rect x="107" y="83" width="26" height="18" rx="3"/><path d="M113 92h14" stroke-dasharray="2 4"/></g>
+        <g class="flow-packet flow-pk2"><rect x="227" y="47" width="26" height="18" rx="3"/><path d="M233 56h14" stroke-dasharray="2 4"/></g>
+        <g class="flow-key"><circle cx="100" cy="152" r="5"/><path d="M105 152h12M113 152v4M117 152v3"/></g>
+        <!-- ways to pass the link on: mail, chat, messenger -->
+        <g class="flow-channel flow-ch1"><rect x="205" y="213" width="18" height="13" rx="2"/><path d="M205 215l9 6 9-6"/></g>
+        <g class="flow-channel flow-ch2"><path d="M231 212h18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-9l-5 4v-4h-4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/></g>
+        <g class="flow-channel flow-ch3"><rect x="260" y="210" width="12" height="19" rx="2.5"/><path d="M265 225h2"/></g>
+        <!-- labels -->
+        <g class="flow-label">
+          <text x="240" y="2" data-i18n="flow.server"></text>
+          <text x="64" y="171" data-i18n="flow.sender"></text>
+          <text x="416" y="171" data-i18n="flow.recipient"></text>
+          <text x="240" y="248" data-i18n="flow.channel"></text>
+        </g>
+        <!-- one caption line, shown only while its step runs -->
+        <g class="flow-caption">
+          <text x="240" y="279" class="flow-cap1" data-i18n="flow.1"></text>
+          <text x="240" y="279" class="flow-cap2" data-i18n="flow.2"></text>
+          <text x="240" y="279" class="flow-cap3" data-i18n="flow.3"></text>
+          <text x="240" y="279" class="flow-cap4" data-i18n="flow.4"></text>
+        </g>
+        <!-- step numbers -->
+        <g class="flow-num">
+          <circle class="flow-n1" cx="64" cy="46" r="10"/><circle class="flow-n2" cx="152" cy="56" r="10"/><circle class="flow-n3" cx="240" cy="196" r="10"/><circle class="flow-n4" cx="328" cy="56" r="10"/>
+          <text x="64" y="50.5">1</text><text x="152" y="60.5">2</text><text x="240" y="200.5">3</text><text x="328" y="60.5">4</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- site:home -->
+</section>
+
+<!-- Recipient of a one-time link -->
+<section id="view-reveal" hidden>
+  <div data-state="checking"><p data-i18n="checking"></p></div>
+
+  <div data-state="ready" hidden>
+    <h1 data-i18n="reveal.title"></h1>
+    <p data-i18n="reveal.text"></p>
+    <p class="notice notice-warn" id="reveal-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="reveal-button" data-i18n="reveal.button"></button>
+  </div>
+
+  <div data-state="password" hidden>
+    <h1 data-i18n="reveal.passwordTitle"></h1>
+    <p data-i18n="reveal.passwordText"></p>
+    <form id="reveal-password-form" novalidate>
+      <label for="reveal-password" data-i18n="reveal.passwordLabel"></label>
+      <input id="reveal-password" type="password" autocomplete="off">
+      <p class="notice notice-warn" id="reveal-password-error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary" id="reveal-password-submit" data-i18n="reveal.decrypt"></button>
+    </form>
+  </div>
+
+  <div data-state="shown" hidden>
+    <h1 data-i18n="reveal.shownTitle"></h1>
+    <div class="drop drop-secret">
+      <output class="mono" id="reveal-text"></output>
+      <button type="button" class="btn" data-copy="reveal-text" data-i18n="copy"></button>
+    </div>
+    <p data-i18n="reveal.shownText"></p>
+  </div>
+
+  <div data-state="gone" hidden>
+    <h1 data-i18n="reveal.goneTitle"></h1>
+    <p data-i18n="reveal.goneText"></p>
+  </div>
+
+  <div data-state="badlink" hidden>
+    <h1 data-i18n="badlink.title"></h1>
+    <p data-i18n="badlink.text"></p>
+  </div>
+
+  <div data-state="error" hidden>
+    <h1 data-i18n="error.title"></h1>
+    <p class="error-text"></p>
+    <button type="button" class="btn" data-retry data-i18n="retry"></button>
+  </div>
+</section>
+
+<!-- Sender answering a request -->
+<section id="view-answer" hidden>
+  <div data-state="checking"><p data-i18n="checking"></p></div>
+
+  <div data-state="form" hidden>
+    <h1 data-i18n="answer.title"></h1>
+    <p data-i18n="answer.text"></p>
+    <p class="fp-line"><span data-i18n="answer.fp"></span> <span class="mono fp" id="answer-fp"></span></p>
+    <form id="answer-form" novalidate>
+      <label for="answer-text" data-i18n="send.label"></label>
+      <textarea id="answer-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="send.placeholder" required></textarea>
+      <p class="count" id="answer-count" aria-live="polite"></p>
+      <p class="notice notice-warn" id="answer-error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary" id="answer-submit" data-i18n="answer.submit"></button>
+    </form>
+  </div>
+
+  <div data-state="done" hidden>
+    <h1 data-i18n="answer.doneTitle"></h1>
+    <p data-i18n="answer.doneText"></p>
+  </div>
+
+  <div data-state="answered" hidden>
+    <h1 data-i18n="answer.answeredTitle"></h1>
+    <p data-i18n="answer.answeredText"></p>
+  </div>
+
+  <div data-state="gone" hidden>
+    <h1 data-i18n="answer.goneTitle"></h1>
+    <p data-i18n="answer.goneText"></p>
+  </div>
+
+  <div data-state="mismatch" hidden>
+    <h1 data-i18n="answer.mismatchTitle"></h1>
+    <p class="notice notice-warn" data-i18n="answer.mismatchText"></p>
+  </div>
+
+  <div data-state="badlink" hidden>
+    <h1 data-i18n="badlink.title"></h1>
+    <p data-i18n="badlink.text"></p>
+  </div>
+
+  <div data-state="error" hidden>
+    <h1 data-i18n="error.title"></h1>
+    <p class="error-text"></p>
+    <button type="button" class="btn" data-retry data-i18n="retry"></button>
+  </div>
+</section>
+
+<p class="back" id="back" hidden><a href="./" data-i18n="back"></a></p>
+
+</main>
+
+<footer class="foot">
+  <span><a href="https://github.com/r33net/ghostdrop" rel="noopener">ghostdrop</a> <span data-i18n="foot.by"></span> <a href="https://www.r33net.de/" rel="noopener">r33net.de</a>, <span data-i18n="foot.license"></span></span>
+  <span class="foot-legal">
+    <a id="foot-imprint" hidden data-i18n="foot.imprint"></a>
+    <a id="foot-privacy" hidden data-i18n="foot.privacy"></a>
+  </span>
+</footer>
+
+</div>
+<script src="config.js?v=2"></script>
+<script type="module" src="js/app.js?v=20"></script>
+</body>
+</html>

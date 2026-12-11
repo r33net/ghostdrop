@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en" data-title-de="HTTPS und Zertifikate · ghostdrop Doku" data-title-en="HTTPS and certificates · ghostdrop docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Certificates for a ghostdrop instance: who provides them on Cloudflare, web space and Docker, own certificate authorities, renewal.">
+<meta name="color-scheme" content="light dark">
+<title>HTTPS and certificates · ghostdrop docs</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/ghostdrop.css?v=20">
+</head>
+<body>
+<div class="page page-docs">
+
+<header class="head">
+  <a class="brand" href="../../" aria-label="ghostdrop">
+    <svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-3.4-3-3.3 3-3.3-3-3.3 3-3.3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2.4"/>
+      <circle cx="12.5" cy="14.5" r="1.6" fill="currentColor"/>
+      <circle cx="19.5" cy="14.5" r="1.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-name">ghostdrop</span>
+  </a>
+  <nav class="nav" aria-label="ghostdrop">
+    <a href="../../" data-i18n="nav.tool">Tool</a>
+    <a href="../../docs/" aria-current="page" data-i18n="nav.docs">Docs</a>
+    <a href="../../faq/" data-i18n="nav.faq">FAQ</a>
+    <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="nav.source">GitHub</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="de">DE</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</header>
+
+<div class="docs">
+  <nav class="docnav" aria-label="Documentation">
+    <p class="docnav-group"><span lang="de">Benutzen</span><span lang="en">Using it</span></p>
+    <ul>
+      <li><a href="../"><span lang="de">Überblick</span><span lang="en">Overview</span></a></li>
+      <li><a href="../send/"><span lang="de">Senden</span><span lang="en">Send</span></a></li>
+      <li><a href="../request/"><span lang="de">Anfordern</span><span lang="en">Request</span></a></li>
+      <li><a href="../security/"><span lang="de">Sicherheit</span><span lang="en">Security</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Werkzeuge</span><span lang="en">Tools</span></p>
+    <ul>
+      <li><a href="../cli/"><span lang="de">Kommandozeile</span><span lang="en">Command line</span></a></li>
+      <li><a href="../chat/"><span lang="de">Slack, Teams und Co.</span><span lang="en">Slack, Teams and others</span></a></li>
+      <li><a href="../api/"><span lang="de">API</span><span lang="en">API</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Selbst betreiben</span><span lang="en">Run it yourself</span></p>
+    <ul>
+      <li><a href="../self-hosting/"><span lang="de">Überblick und PHP</span><span lang="en">Overview and PHP</span></a></li>
+      <li><a href="../cloudflare/"><span lang="de">Cloudflare</span><span lang="en">Cloudflare</span></a></li>
+      <li><a href="../docker/"><span lang="de">Docker</span><span lang="en">Docker</span></a></li>
+      <li><a href="../tls/" aria-current="page"><span lang="de">HTTPS und Zertifikate</span><span lang="en">HTTPS and certificates</span></a></li>
+      <li><a href="../configuration/"><span lang="de">Konfiguration</span><span lang="en">Configuration</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Hintergrund</span><span lang="en">Background</span></p>
+    <ul>
+      <li><a href="../crypto/"><span lang="de">Kryptografie</span><span lang="en">Cryptography</span></a></li>
+    </ul>
+  </nav>
+
+  <main class="prose">
+<div lang="de">
+<h1>HTTPS und Zertifikate</h1>
+<p class="lead">ghostdrop selbst spricht nur HTTP. Das Zertifikat hängt immer an dem, was davor steht: Cloudflare, der Webserver deines Hosters oder ein Reverse Proxy.</p>
+
+<h2>Warum es ohne HTTPS nicht geht</h2>
+<ul>
+  <li>Browser geben die Verschlüsselungsfunktionen (WebCrypto) nur auf HTTPS-Seiten frei. Ohne HTTPS bleibt die Seite stehen, bevor sie etwas verschlüsselt.</li>
+  <li>Über HTTP könnte jeder auf dem Weg das JavaScript der Seite austauschen und damit alles mitlesen.</li>
+  <li>Einzige Ausnahme ist <code>localhost</code> zum Entwickeln und Testen.</li>
+</ul>
+
+<h2>Wer das Zertifikat besorgt</h2>
+<table>
+  <thead><tr><th>Betriebsart</th><th>Zertifikat</th><th>Erneuerung</th></tr></thead>
+  <tbody>
+    <tr><th><a href="../cloudflare/">Cloudflare</a></th><td>stellt Cloudflare für die Domain aus</td><td>automatisch</td></tr>
+    <tr><th><a href="../self-hosting/">Webspace mit PHP</a></th><td>im Kundenmenü des Hosters einschalten, meist Let's Encrypt</td><td>macht der Hoster</td></tr>
+    <tr><th><a href="../docker/">Docker mit Traefik oder nginx</a></th><td>holt der mitgelieferte Proxy bei Let's Encrypt</td><td>automatisch</td></tr>
+    <tr><th>Docker hinter eigenem Proxy</th><td>besorgt dein Proxy</td><td>je nach Proxy, siehe unten</td></tr>
+  </tbody>
+</table>
+
+<h2>Eigener Proxy</h2>
+<p><strong>Caddy</strong> holt und erneuert das Zertifikat von sich aus und leitet http auf https um. Die ganze Konfiguration (<code>docker/Caddyfile.example</code>):</p>
+<pre><code>ghostdrop.example.org {
+	reverse_proxy 127.0.0.1:8080
+}</code></pre>
+<p><strong>nginx</strong> braucht ein Zertifikat, das zum Beispiel Certbot besorgt und erneuert. Das vollständige Beispiel liegt in <code>docker/nginx.example.conf</code>.</p>
+<p>In beiden Fällen gilt: Der Proxy muss die Adresse des Clients in <code>X-Forwarded-For</code> weitergeben und sollte für ghostdrop kein Zugriffsprotokoll schreiben.</p>
+
+<h2>Internes Netz und eigene Zertifizierungsstelle</h2>
+<p>Für eine Instanz, die nur im Firmennetz erreichbar ist, stellt Let's Encrypt kein Zertifikat über den üblichen Weg aus. Nimm die Variante hinter einem eigenen Proxy und gib ihm ein Zertifikat eurer internen Zertifizierungsstelle:</p>
+<pre><code>ssl_certificate     /etc/ssl/ghostdrop/fullchain.pem;
+ssl_certificate_key /etc/ssl/ghostdrop/privkey.pem;
+ssl_protocols       TLSv1.2 TLSv1.3;</code></pre>
+<ul>
+  <li>Die Browser der Nutzer müssen der Zertifizierungsstelle vertrauen. In Firmennetzen verteilt das meist die Geräteverwaltung.</li>
+  <li>Die <a href="../cli/">Kommandozeile</a> braucht die Datei der Zertifizierungsstelle eigens genannt:</li>
+</ul>
+<pre><code>export NODE_EXTRA_CA_CERTS=/path/to/ca.pem</code></pre>
+<p>Selbstsignierte Zertifikate taugen nur zum Testen. Wer Nutzer daran gewöhnt, Zertifikatswarnungen wegzuklicken, nimmt ihnen den Schutz vor einem ausgetauschten Server.</p>
+
+<h2>Erneuerung und Volumes</h2>
+<ul>
+  <li>Traefik speichert Zertifikat und Konto im Volume <code>letsencrypt</code>, die nginx-Variante in <code>certs</code> und <code>acme</code>. Lösch diese Volumes nicht mit, wenn du den Stack neu aufsetzt.</li>
+  <li>Let's Encrypt begrenzt, wie oft eine Domain in kurzer Zeit ein neues Zertifikat bekommt. Wer die Volumes wiederholt löscht, steht am Ende ohne Zertifikat da.</li>
+  <li>Für die Ausstellung müssen die Ports 80 und 443 aus dem Internet erreichbar sein und der DNS-Eintrag muss auf den Server zeigen.</li>
+</ul>
+
+<h2>Was ghostdrop schon mitbringt</h2>
+<ul>
+  <li>Die Seite und die API senden <code>Strict-Transport-Security</code> für sechs Monate. Browser, die einmal da waren, rufen die Instanz danach nur noch über HTTPS auf.</li>
+  <li>Die Kommandozeile lehnt Adressen ohne <code>https://</code> ab, außer auf <code>localhost</code>.</li>
+</ul>
+<p>Sinnvoll obendrauf: TLS 1.2 als Mindestversion im Proxy und ein CAA-Eintrag im DNS, der festlegt, welche Zertifizierungsstellen für die Domain ausstellen dürfen.</p>
+</div>
+
+<div lang="en">
+<h1>HTTPS and certificates</h1>
+<p class="lead">ghostdrop itself speaks plain HTTP. The certificate always belongs to whatever sits in front: Cloudflare, your hoster's web server or a reverse proxy.</p>
+
+<h2>Why it does not work without HTTPS</h2>
+<ul>
+  <li>Browsers release the encryption functions (WebCrypto) on HTTPS pages only. Without HTTPS the page stops before it encrypts anything.</li>
+  <li>Over HTTP anyone on the path could replace the page's JavaScript and read everything.</li>
+  <li>The only exception is <code>localhost</code> for development and testing.</li>
+</ul>
+
+<h2>Who provides the certificate</h2>
+<table>
+  <thead><tr><th>Way of running it</th><th>Certificate</th><th>Renewal</th></tr></thead>
+  <tbody>
+    <tr><th><a href="../cloudflare/">Cloudflare</a></th><td>issued by Cloudflare for the domain</td><td>automatic</td></tr>
+    <tr><th><a href="../self-hosting/">Web space with PHP</a></th><td>switch it on in your hoster's control panel, usually Let's Encrypt</td><td>done by the hoster</td></tr>
+    <tr><th><a href="../docker/">Docker with Traefik or nginx</a></th><td>fetched from Let's Encrypt by the proxy that comes with it</td><td>automatic</td></tr>
+    <tr><th>Docker behind your own proxy</th><td>provided by your proxy</td><td>depends on the proxy, see below</td></tr>
+  </tbody>
+</table>
+
+<h2>Your own proxy</h2>
+<p><strong>Caddy</strong> fetches and renews the certificate on its own and redirects http to https. The whole configuration (<code>docker/Caddyfile.example</code>):</p>
+<pre><code>ghostdrop.example.org {
+	reverse_proxy 127.0.0.1:8080
+}</code></pre>
+<p><strong>nginx</strong> needs a certificate that Certbot, for example, fetches and renews. The complete example is in <code>docker/nginx.example.conf</code>.</p>
+<p>In both cases the proxy has to pass the client's address in <code>X-Forwarded-For</code> and should write no access log for ghostdrop.</p>
+
+<h2>Internal networks and your own certificate authority</h2>
+<p>For an instance that is reachable inside a company network only, Let's Encrypt issues no certificate the usual way. Take the variant behind your own proxy and give it a certificate from your internal certificate authority:</p>
+<pre><code>ssl_certificate     /etc/ssl/ghostdrop/fullchain.pem;
+ssl_certificate_key /etc/ssl/ghostdrop/privkey.pem;
+ssl_protocols       TLSv1.2 TLSv1.3;</code></pre>
+<ul>
+  <li>The users' browsers have to trust the certificate authority. In company networks device management usually distributes it.</li>
+  <li>The <a href="../cli/">command line</a> needs to be told the authority's file separately:</li>
+</ul>
+<pre><code>export NODE_EXTRA_CA_CERTS=/path/to/ca.pem</code></pre>
+<p>Self-signed certificates are for testing only. Getting users used to clicking certificate warnings away takes from them the protection against a swapped server.</p>
+
+<h2>Renewal and volumes</h2>
+<ul>
+  <li>Traefik keeps certificate and account in the volume <code>letsencrypt</code>, the nginx variant in <code>certs</code> and <code>acme</code>. Do not delete these volumes when you set the stack up again.</li>
+  <li>Let's Encrypt limits how often a domain gets a new certificate within a short time. Deleting the volumes again and again leaves you without a certificate.</li>
+  <li>For issuance ports 80 and 443 have to be reachable from the internet and the DNS record has to point to the server.</li>
+</ul>
+
+<h2>What ghostdrop already brings</h2>
+<ul>
+  <li>The page and the API send <code>Strict-Transport-Security</code> for six months. Browsers that have visited once call the instance over HTTPS only from then on.</li>
+  <li>The command line refuses addresses without <code>https://</code>, except on <code>localhost</code>.</li>
+</ul>
+<p>Worth adding: TLS 1.2 as the minimum version in the proxy and a CAA record in DNS that states which certificate authorities may issue for the domain.</p>
+</div>
+
+<nav class="pager" aria-label="Pages">
+  <a class="pager-prev" href="../docker/"><span lang="de">Docker</span><span lang="en">Docker</span></a>
+  <a class="pager-next" href="../configuration/"><span lang="de">Konfiguration</span><span lang="en">Configuration</span></a>
+</nav>
+  </main>
+</div>
+
+<footer class="foot">
+  <span><a href="https://github.com/r33net/ghostdrop" rel="noopener">ghostdrop</a> <span data-i18n="foot.by">by</span> <a href="https://www.r33net.de/" rel="noopener">r33net.de</a>, <span data-i18n="foot.license">open source under Apache-2.0</span></span>
+  <span class="foot-legal">
+    <a id="foot-imprint" hidden data-i18n="foot.imprint"></a>
+    <a id="foot-privacy" hidden data-i18n="foot.privacy"></a>
+  </span>
+</footer>
+
+</div>
+<script src="../../config.js?v=2"></script>
+<script type="module" src="../../js/page.js?v=20"></script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en" data-title-de="Anfordern · ghostdrop Doku" data-title-en="Request · ghostdrop docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Request a secret with ghostdrop: a link without a key, protected by X-Wing against quantum computers.">
+<meta name="color-scheme" content="light dark">
+<title>Request · ghostdrop docs</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/ghostdrop.css?v=20">
+</head>
+<body>
+<div class="page page-docs">
+
+<header class="head">
+  <a class="brand" href="../../" aria-label="ghostdrop">
+    <svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-3.4-3-3.3 3-3.3-3-3.3 3-3.3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2.4"/>
+      <circle cx="12.5" cy="14.5" r="1.6" fill="currentColor"/>
+      <circle cx="19.5" cy="14.5" r="1.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-name">ghostdrop</span>
+  </a>
+  <nav class="nav" aria-label="ghostdrop">
+    <a href="../../" data-i18n="nav.tool">Tool</a>
+    <a href="../../docs/" aria-current="page" data-i18n="nav.docs">Docs</a>
+    <a href="../../faq/" data-i18n="nav.faq">FAQ</a>
+    <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="nav.source">GitHub</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="de">DE</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</header>
+
+<div class="docs">
+  <nav class="docnav" aria-label="Documentation">
+    <p class="docnav-group"><span lang="de">Benutzen</span><span lang="en">Using it</span></p>
+    <ul>
+      <li><a href="../"><span lang="de">Überblick</span><span lang="en">Overview</span></a></li>
+      <li><a href="../send/"><span lang="de">Senden</span><span lang="en">Send</span></a></li>
+      <li><a href="../request/" aria-current="page"><span lang="de">Anfordern</span><span lang="en">Request</span></a></li>
+      <li><a href="../security/"><span lang="de">Sicherheit</span><span lang="en">Security</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Werkzeuge</span><span lang="en">Tools</span></p>
+    <ul>
+      <li><a href="../cli/"><span lang="de">Kommandozeile</span><span lang="en">Command line</span></a></li>
+      <li><a href="../chat/"><span lang="de">Slack, Teams und Co.</span><span lang="en">Slack, Teams and others</span></a></li>
+      <li><a href="../api/"><span lang="de">API</span><span lang="en">API</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Selbst betreiben</span><span lang="en">Run it yourself</span></p>
+    <ul>
+      <li><a href="../self-hosting/"><span lang="de">Überblick und PHP</span><span lang="en">Overview and PHP</span></a></li>
+      <li><a href="../cloudflare/"><span lang="de">Cloudflare</span><span lang="en">Cloudflare</span></a></li>
+      <li><a href="../docker/"><span lang="de">Docker</span><span lang="en">Docker</span></a></li>
+      <li><a href="../tls/"><span lang="de">HTTPS und Zertifikate</span><span lang="en">HTTPS and certificates</span></a></li>
+      <li><a href="../configuration/"><span lang="de">Konfiguration</span><span lang="en">Configuration</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Hintergrund</span><span lang="en">Background</span></p>
+    <ul>
+      <li><a href="../crypto/"><span lang="de">Kryptografie</span><span lang="en">Cryptography</span></a></li>
+    </ul>
+  </nav>
+
+  <main class="prose">
+<div lang="de">
+<h1>Anfordern</h1>
+<p class="lead">Du brauchst ein Geheimnis von jemandem. Der Link, den du verschickst, enthält keinen Schlüssel. Mitlesen ist also zwecklos.</p>
+<ol>
+  <li>Wechsle auf „Anfordern“ und erzeuge einen Anfrage-Link. Eine Notiz hilft dir, die Anfrage später wiederzuerkennen. Sie bleibt in deinem Browser.</li>
+  <li>Schick den Link an die Person, die das Geheimnis hat, auf jedem beliebigen Weg.</li>
+  <li>Die Person öffnet den Link, tippt das Geheimnis ein und sendet es ab. Ihr Browser verschlüsselt es für deinen Schlüssel.</li>
+  <li>Öffne die Antwort unter „Deine Anfragen“, in demselben Browser auf demselben Gerät. Der Server löscht sie beim Abholen.</li>
+</ol>
+
+<h2>Warum dieser Weg sicherer ist</h2>
+<p>Dein Browser erzeugt für jede Anfrage ein Schlüsselpaar. Der öffentliche Schlüssel geht zum Server, der private bleibt bei dir. Im Link steht nur eine Kennung und ein Prüfcode über den öffentlichen Schlüssel. Wer den Link abfängt, kann damit höchstens selbst etwas an dich senden.</p>
+<p>Das Schlüsselpaar ist X-Wing: ML-KEM-768 kombiniert mit X25519. Die Antwort bleibt auch dann vertraulich, wenn jemand den gesamten Verkehr heute aufzeichnet und ihn später mit einem Quantencomputer angreift.</p>
+
+<h2>Was dabei passiert</h2>
+<p><img class="docs-figure" src="../../img/request-de.svg" width="360" height="250" alt="Ablauf einer Anfrage zwischen dir, dem Server und dem Absender in fünf Schritten, die Liste darunter beschreibt sie."></p>
+<ol>
+  <li>Dein Browser erzeugt ein Schlüsselpaar. Der öffentliche Schlüssel geht zum Server, der private bleibt bei dir.</li>
+  <li>Du verschickst den Anfrage-Link per Mail oder Chat, am Server vorbei. Er enthält nur Kennung und Prüfcode.</li>
+  <li>Der Browser des Absenders holt den öffentlichen Schlüssel und prüft ihn gegen den Prüfcode aus dem Link.</li>
+  <li>Er verschlüsselt das Geheimnis für diesen Schlüssel und legt es auf dem Server ab.</li>
+  <li>Du holst die Antwort ab. Der Server löscht sie, dein Browser entschlüsselt mit dem privaten Schlüssel.</li>
+</ol>
+
+<h2 id="check">Der Prüfcode</h2>
+<p>Zu jeder Anfrage zeigt ghostdrop einen Prüfcode, auf beiden Seiten denselben. Der Browser des Absenders prüft den Schlüssel vom Server automatisch gegen den Code im Link und verschlüsselt nicht, wenn er nicht passt.</p>
+<p>Offen bleibt ein Fall: Jemand tauscht den ganzen Link aus, bevor er ankommt, und schiebt seinen eigenen unter. Dagegen hilft ein Vergleich des Prüfcodes am Telefon. Bei einem wertvollen Geheimnis lohnt sich diese halbe Minute.</p>
+
+<h2>Wo der private Schlüssel liegt</h2>
+<ul>
+  <li>Im lokalen Speicher deines Browsers, bis du die Antwort geöffnet oder die Anfrage zurückgezogen hast.</li>
+  <li>Löschst du die Browserdaten oder wechselst das Gerät, kann niemand die Antwort mehr öffnen, auch du nicht.</li>
+  <li>In privaten Fenstern verschwindet der Schlüssel beim Schließen. Erzeuge Anfragen in einem normalen Fenster.</li>
+</ul>
+
+<h2>Zurückziehen</h2>
+<p>Unter „Deine Anfragen“ kannst du eine Anfrage zurückziehen. Der Server löscht sie und eine schon eingegangene Antwort, der Link funktioniert nicht mehr.</p>
+</div>
+
+<div lang="en">
+<h1>Request</h1>
+<p class="lead">You need a secret from someone. The link you send holds no key, so intercepting it is pointless.</p>
+<ol>
+  <li>Switch to “Request” and create a request link. A note helps you recognise the request later. It stays in your browser.</li>
+  <li>Send the link to the person who has the secret, by any route.</li>
+  <li>That person opens the link, types the secret and sends it. Their browser encrypts it for your key.</li>
+  <li>Open the answer under “Your requests”, in the same browser on the same device. The server deletes it when you collect it.</li>
+</ol>
+
+<h2>Why this route is safer</h2>
+<p>Your browser generates a key pair for every request. The public key goes to the server, the private key stays with you. The link holds only an id and a check code over the public key. Someone who intercepts the link can at most send something to you.</p>
+<p>The key pair is X-Wing: ML-KEM-768 combined with X25519. The answer stays confidential even if someone records all traffic today and attacks it with a quantum computer later.</p>
+
+<h2>What happens</h2>
+<p><img class="docs-figure" src="../../img/request-en.svg" width="360" height="250" alt="Sequence of a request between you, the server and the sender in five steps; the list below describes them."></p>
+<ol>
+  <li>Your browser generates a key pair. The public key goes to the server, the private key stays with you.</li>
+  <li>You send the request link by mail or chat, past the server. It holds only an id and the check code.</li>
+  <li>The sender's browser fetches the public key and checks it against the check code from the link.</li>
+  <li>It encrypts the secret for that key and stores it on the server.</li>
+  <li>You collect the answer. The server deletes it, your browser decrypts with the private key.</li>
+</ol>
+
+<h2 id="check-en">The check code</h2>
+<p>ghostdrop shows a check code for every request, the same on both sides. The sender's browser checks the key from the server against the code in the link on its own and refuses to encrypt if they differ.</p>
+<p>One case remains: someone replaces the whole link before it arrives and puts in their own. Comparing the check code on the phone guards against that. For a valuable secret that half minute is well spent.</p>
+
+<h2>Where the private key lives</h2>
+<ul>
+  <li>In your browser's local storage until you have opened the answer or withdrawn the request.</li>
+  <li>If you clear the browser data or switch devices, nobody can open the answer any more, including you.</li>
+  <li>In private windows the key is gone when you close them. Create requests in a normal window.</li>
+</ul>
+
+<h2>Withdrawing</h2>
+<p>Under “Your requests” you can withdraw a request. The server deletes it and any answer that has arrived, and the link stops working.</p>
+</div>
+
+<nav class="pager" aria-label="Pages">
+  <a class="pager-prev" href="../send/"><span lang="de">Senden</span><span lang="en">Send</span></a>
+  <a class="pager-next" href="../security/"><span lang="de">Sicherheit</span><span lang="en">Security</span></a>
+</nav>
+  </main>
+</div>
+
+<footer class="foot">
+  <span><a href="https://github.com/r33net/ghostdrop" rel="noopener">ghostdrop</a> <span data-i18n="foot.by">by</span> <a href="https://www.r33net.de/" rel="noopener">r33net.de</a>, <span data-i18n="foot.license">open source under Apache-2.0</span></span>
+  <span class="foot-legal">
+    <a id="foot-imprint" hidden data-i18n="foot.imprint"></a>
+    <a id="foot-privacy" hidden data-i18n="foot.privacy"></a>
+  </span>
+</footer>
+
+</div>
+<script src="../../config.js?v=2"></script>
+<script type="module" src="../../js/page.js?v=20"></script>
+</body>
+</html>

@@ -1,0 +1,344 @@
+# ghostdrop API
+
+Reference for version 1 of the HTTP API. It describes everything a client
+needs to talk to a ghostdrop server without the web page: the endpoints, the
+proof of work, the link formats and the layout of the encrypted blobs.
+
+There are two implementations of this API in the repository, the PHP backend
+in `api/` and the Cloudflare Worker in `worker/`. They behave the same; the
+test suite in `tests/api.test.mjs` runs against both.
+
+The API never receives a key or plain text. A client that follows this
+document encrypts before it sends and decrypts after it fetches.
+
+- [Basics](#basics)
+- [Errors](#errors)
+- [Proof of work](#proof-of-work)
+- [Send mode](#send-mode): `secret.create`, `secret.status`, `secret.take`, `secret.receipt`, `secret.revoke`
+- [Request mode](#request-mode): `request.create`, `request.get`, `request.answer`, `request.collect`, `request.cancel`
+- [Other endpoints](#other-endpoints): `info`, `challenge`
+- [Links](#links)
+- [Blob formats](#blob-formats)
+
+## Basics
+
+| | |
+|---|---|
+| Entry point | `<base>/api/index.php?a=<action>`, on most servers also `<base>/api/?a=<action>` |
+| Methods | `GET` for reads, `POST` for everything that changes or consumes something |
+| Request body | JSON, `Content-Type: application/json`, at most 32 KB |
+| Response body | JSON, `Content-Type: application/json; charset=utf-8` |
+| Binary values | base64url without padding (`A-Z a-z 0-9 - _`) |
+| Ids | 22 base64url characters (16 random bytes), created by the server |
+| Times | Unix time in seconds |
+| Authentication | none; ids are unguessable, collecting an answer needs the request token |
+| Caching | every response carries `Cache-Control: no-store` |
+
+Browsers on other origins may call the API only if the operator listed the
+origin in `allowed_origins`. Clients outside a browser are not affected by
+that.
+
+Parameters of `GET` actions go into the query string, parameters of `POST`
+actions into the JSON body.
+
+## Errors
+
+Errors come as an HTTP status with a JSON body `{"error": "<code>"}`.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `bad-json` | body is not a JSON object |
+| 400 | `bad-id`, `bad-blob`, `bad-ttl`, `bad-public_key`, `bad-token_hash`, `bad-receipt_hash`, `bad-token` | a field is missing, has the wrong type or the wrong size |
+| 400 | `bad-pow` | proof of work missing, malformed or wrong |
+| 400 | `pow-expired` | challenge is older than 300 seconds |
+| 400 | `pow-used` | challenge has been used before |
+| 403 | `token` | wrong token for this request or receipt |
+| 404 | `gone` | secret or request does not exist: fetched, expired or withdrawn |
+| 404 | `unknown-action` | no such action |
+| 405 | `method` | wrong HTTP method, see the `Allow` header |
+| 409 | `answered` | the request already has an answer |
+| 429 | `rate-limit` | too many requests from this client this hour, see `Retry-After` (seconds); `info` is not counted |
+| 500 | `storage` | the server could not write to its data folder |
+
+The server does not say whether a missing secret was fetched or has expired.
+
+## Proof of work
+
+`secret.create`, `request.create` and `request.answer` need a proof of work,
+unless the operator turned it off (`bits` is then `0` and the `pow` field may
+be left out).
+
+1. `GET ?a=challenge` returns a challenge and the difficulty:
+
+   ```json
+   {"challenge": "1797000000.q3mJ0lYc1u0Zb2Qx.16.pJ1c…", "bits": 16}
+   ```
+
+2. Find a `nonce`, a decimal number of at most 20 digits, so that
+   `SHA-256(challenge + ":" + nonce)` starts with at least `bits` zero bits.
+   The input is the ASCII text, for example `1797000000.q3m….16.pJ1c…:48211`.
+   Counting up from 0 is fine; 16 bits take about 65,000 attempts on average.
+
+3. Send both with the write request:
+
+   ```json
+   "pow": {"challenge": "1797000000.q3mJ0lYc1u0Zb2Qx.16.pJ1c…", "nonce": "48211"}
+   ```
+
+A challenge is valid for 300 seconds and for one request. Treat the challenge
+as an opaque string; the server signs it and rejects any change.
+
+## Send mode
+
+### `secret.create` (POST)
+
+Stores an encrypted secret.
+
+| Field | Type | |
+|---|---|---|
+| `blob` | string | secret blob, see [Blob formats](#blob-formats); 380 to `max_secret_blob` characters |
+| `ttl` | integer | lifetime in seconds, one of `ttl_options` from `info` |
+| `receipt_hash` | string | optional; SHA-256 of a receipt token (32 random bytes), 32 bytes. Turns on the read receipt |
+| `pow` | object | see [Proof of work](#proof-of-work) |
+
+```json
+{"blob": "AQCk3…", "ttl": 86400, "receipt_hash": "…", "pow": {"challenge": "…", "nonce": "48211"}}
+```
+
+Response `201`:
+
+```json
+{"id": "GfHQbbrwKxrJMht3afJkTg", "expires": 1797086400}
+```
+
+### `secret.status` (GET)
+
+Tells whether a secret exists, without consuming it. Use it before showing a
+"reveal" button, so that link previews do not use the link up.
+
+`GET ?a=secret.status&id=GfHQbbrwKxrJMht3afJkTg`
+
+```json
+{"exists": true}
+```
+
+### `secret.take` (POST)
+
+Returns the secret and deletes it in the same step. Of several simultaneous
+calls exactly one succeeds.
+
+```json
+{"id": "GfHQbbrwKxrJMht3afJkTg"}
+```
+
+Response `200`:
+
+```json
+{"blob": "AQCk3…"}
+```
+
+Response `404` with `gone` if it has been fetched before or has expired.
+
+### `secret.receipt` (POST)
+
+Tells the sender whether the secret has been fetched. Needs the token whose
+hash was given to `secret.create`. The receipt stays available for
+`receipt_days` (default 7) after the secret's expiry.
+
+```json
+{"id": "GfHQbbrwKxrJMht3afJkTg", "token": "…"}
+```
+
+Response `200`, one of:
+
+```json
+{"status": "waiting", "expires": 1797086400}
+{"status": "read", "read_at": 1797003412}
+{"status": "revoked", "revoked_at": 1797003412}
+{"status": "expired", "expired_at": 1797086400}
+{"status": "gone"}
+```
+
+`read` means `secret.take` returned the blob at `read_at`. It does not prove
+that the intended recipient was the one who fetched it. `expired` means the
+secret ran out unread. `gone` means there is no receipt for this id: none was
+requested, or it has expired. `revoked` means the sender deleted the secret
+with `secret.revoke`. Response `403` with `token` for a wrong token.
+
+### `secret.revoke` (POST)
+
+Lets the sender delete a secret that has not been fetched yet. Needs the same
+token as `secret.receipt`, so only secrets created with a `receipt_hash` can
+be revoked.
+
+```json
+{"id": "GfHQbbrwKxrJMht3afJkTg", "token": "…"}
+```
+
+Response `200`, one of:
+
+```json
+{"status": "revoked", "revoked_at": 1797003412}
+{"status": "read", "read_at": 1797003412}
+{"status": "expired", "expired_at": 1797086400}
+```
+
+`revoked` means the blob is deleted; a second call returns the same answer.
+`read` and `expired` mean there was nothing left to delete. After a revoke,
+`secret.status` and `secret.take` answer exactly as for a fetched or expired
+secret, so the holder of the link cannot tell the cases apart. Response `404`
+with `gone` if there is no receipt for this id, `403` with `token` for a
+wrong token.
+
+The server stores the time of the fetch and nothing about who fetched.
+
+## Request mode
+
+### `request.create` (POST)
+
+Stores the public key of a request. Called by the person who wants to receive
+a secret.
+
+| Field | Type | |
+|---|---|---|
+| `public_key` | string | X-Wing public key, 1216 bytes |
+| `token_hash` | string | SHA-256 of the collect token, 32 bytes |
+| `ttl` | integer | lifetime in seconds, one of `ttl_options` |
+| `pow` | object | see [Proof of work](#proof-of-work) |
+
+Response `201`:
+
+```json
+{"id": "Aek7_X8-YWRXvjrVbWeJdQ", "expires": 1797086400}
+```
+
+The client keeps the secret key and the token (32 random bytes) to itself.
+
+### `request.get` (GET)
+
+Returns the public key and the state of a request. Called by the sender, and
+by the recipient to see whether an answer has arrived.
+
+`GET ?a=request.get&id=Aek7_X8-YWRXvjrVbWeJdQ`
+
+```json
+{"exists": true, "public_key": "…", "answered": false, "expires": 1797086400}
+```
+
+A request that has expired, was withdrawn or whose answer was collected
+returns `{"exists": false}`.
+
+The sender must check the public key against the fingerprint from the link
+before encrypting, see [Links](#links). Without that check a server could hand
+out a key of its own.
+
+### `request.answer` (POST)
+
+Stores the encrypted answer. Each request takes one answer.
+
+| Field | Type | |
+|---|---|---|
+| `id` | string | id of the request |
+| `blob` | string | answer blob, see [Blob formats](#blob-formats); 1870 to `max_answer_blob` characters |
+| `pow` | object | see [Proof of work](#proof-of-work) |
+
+Response `201`: `{"ok": true}`. Response `409` with `answered` if an answer is
+already stored, `404` with `gone` if the request no longer exists. The answer
+expires together with the request.
+
+### `request.collect` (POST)
+
+Returns the answer and deletes request and answer. Needs the token whose hash
+was given to `request.create`.
+
+```json
+{"id": "Aek7_X8-YWRXvjrVbWeJdQ", "token": "…"}
+```
+
+Response `200`, no answer yet:
+
+```json
+{"status": "pending", "expires": 1797086400}
+```
+
+Response `200`, answer present:
+
+```json
+{"status": "answered", "blob": "AQA…"}
+```
+
+Response `403` with `token` for a wrong token, `404` with `gone` if the
+request no longer exists.
+
+### `request.cancel` (POST)
+
+Withdraws a request and deletes a stored answer. Same body and token check as
+`request.collect`. Response `200`: `{"ok": true}`.
+
+## Other endpoints
+
+### `info` (GET)
+
+```json
+{"version": 1, "ttl_options": [3600, 86400, 604800], "max_secret_blob": 14000, "max_answer_blob": 15600}
+```
+
+### `challenge` (GET)
+
+See [Proof of work](#proof-of-work).
+
+## Links
+
+| Mode | Link | Fragment |
+|---|---|---|
+| Send | `https://host/path/#s/<id>/<key>` | `key`: the 32-byte link key, base64url (43 characters) |
+| Request | `https://host/path/#r/<id>/<fingerprint>` | `fingerprint`: first 16 bytes of SHA-256 over the public key, base64url (22 characters) |
+
+The part after `#` never reaches the server. A client that takes such a link
+must not send `key` anywhere.
+
+## Blob formats
+
+All blobs are base64url. Version 1 uses these building blocks:
+
+| | |
+|---|---|
+| Cipher | AES-256-GCM, 12-byte random IV, 16-byte tag appended to the ciphertext |
+| Key derivation | HKDF-SHA-256, output 32 bytes |
+| Password hashing | PBKDF2-HMAC-SHA-256, 600,000 iterations, output 32 bytes, password normalized to NFKC and encoded as UTF-8 |
+| KEM | X-Wing (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem): public key 1216 bytes, secret key 32 bytes, ciphertext 1120 bytes, shared secret 32 bytes |
+
+**Padding.** Before encryption the text (UTF-8, 1 to 10,000 bytes) is framed
+as a 4-byte big-endian length followed by the text and filled with zero bytes
+up to the next multiple of 256 bytes.
+
+**Secret blob** (send mode)
+
+| Bytes | Content |
+|---|---|
+| 1 | version, `0x01` |
+| 1 | flags, bit 0 set if a password is required |
+| 16 | PBKDF2 salt, only present if bit 0 is set |
+| 12 | IV |
+| rest | AES-256-GCM ciphertext and tag of the padded text |
+
+- AES key: `HKDF(ikm = link key, salt = S, info = "ghostdrop/1/secret")`.
+  Without a password `S` is 32 zero bytes. With a password `S` is the PBKDF2
+  output for the password and the salt from the blob.
+- Additional authenticated data: the header, that is version, flags and salt.
+
+**Answer blob** (request mode)
+
+| Bytes | Content |
+|---|---|
+| 1 | version, `0x01` |
+| 1 | flags, `0x00` |
+| 1120 | X-Wing ciphertext from encapsulating to the request's public key |
+| 12 | IV |
+| rest | AES-256-GCM ciphertext and tag of the padded text |
+
+- AES key: `HKDF(ikm = KEM shared secret, salt = SHA-256(public key), info = "ghostdrop/1/answer")`.
+- Additional authenticated data: the two header bytes.
+
+The reference implementation is `public/js/crypto.js`. It runs unchanged in
+Node.js 22, which makes it a starting point for clients outside the browser.

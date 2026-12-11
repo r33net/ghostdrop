@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -16 480 304" width="720" height="456" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<style>
+svg {
+  --bg: #f3f5f2;
+  --surface: #ffffff;
+  --ink: #14242b;
+  --muted: #52636a;
+  --line: #cdd6d3;
+  --line-strong: #8a9a9c;
+  --accent: #0f5c6e;
+  --accent-ink: #ffffff;
+  --accent-hover: #0b4654;
+  --accent-soft: #cfe3e7;
+  --warn-bg: #fbf1df;
+  --warn-ink: #5f3b06;
+  --warn-line: #dfc089;
+  --radius: 6px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --cycle: 14s; color: var(--ink); }
+@media (prefers-color-scheme: dark) { svg {
+    --bg: #0f171a;
+    --surface: #172226;
+    --ink: #e6ecea;
+    --muted: #a3b4b3;
+    --line: #2d3c41;
+    --line-strong: #6c8185;
+    --accent: #74c4d2;
+    --accent-ink: #0b1a1e;
+    --accent-hover: #97d6e1;
+    --accent-soft: #24464d;
+    --warn-bg: #2a2212;
+    --warn-ink: #f1d9a4;
+    --warn-line: #5d4c22;
+  } }
+.docs-bg { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.flow-guide { color: var(--line-strong); stroke-dasharray: 3 5; stroke-width: 1.5; }
+.flow-lock rect, .flow-packet rect, .flow-stored rect { fill: var(--surface); }
+.flow-lock, .flow-packet, .flow-stored, .flow-key { color: var(--accent); }
+.flow-wiped { color: var(--line-strong); }
+.flow-num circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.flow-num text { fill: var(--accent); stroke: none; font: 600 13px var(--font); text-anchor: middle; }
+.flow-label text { fill: var(--muted); stroke: none; font: 500 13px var(--font); text-anchor: middle; }
+.flow-caption text { fill: var(--ink); stroke: none; font: 500 13px var(--font); text-anchor: middle; opacity: 0; }
+.flow-caption .flow-cap4 { opacity: 1; }
+.flow-channel { color: var(--line-strong); stroke-width: 1.75; }
+
+/* Resting state, also shown when the visitor prefers reduced motion. */
+.flow-plain-s { opacity: 0.18; }
+.flow-packet, .flow-stored, .flow-key, .flow-lock-r { opacity: 0; }
+
+.flow-plain-s { animation: gd-plain-s var(--cycle) linear infinite; }
+.flow-lock-s { animation: gd-lock-s var(--cycle) linear infinite; }
+.flow-pk1 { animation: gd-pk1 var(--cycle) linear infinite; }
+.flow-stored { animation: gd-stored var(--cycle) linear infinite; }
+.flow-key { animation: gd-key var(--cycle) linear infinite; }
+.flow-pk2 { animation: gd-pk2 var(--cycle) linear infinite; }
+.flow-wiped { animation: gd-wiped var(--cycle) linear infinite; }
+.flow-lock-r { animation: gd-lock-r var(--cycle) linear infinite; }
+.flow-plain-r { animation: gd-plain-r var(--cycle) linear infinite; }
+.flow-cap1 { animation: gd-cap1 var(--cycle) linear infinite; }
+.flow-cap2 { animation: gd-cap2 var(--cycle) linear infinite; }
+.flow-cap3 { animation: gd-cap3 var(--cycle) linear infinite; }
+.flow-cap4 { animation: gd-cap4 var(--cycle) linear infinite; }
+.flow-n1 { animation: gd-n1 var(--cycle) linear infinite; }
+.flow-n2 { animation: gd-n2 var(--cycle) linear infinite; }
+.flow-n3 { animation: gd-n3 var(--cycle) linear infinite; }
+.flow-n4 { animation: gd-n4 var(--cycle) linear infinite; }
+.flow-ch1 { animation: gd-ch1 var(--cycle) linear infinite; }
+.flow-ch2 { animation: gd-ch2 var(--cycle) linear infinite; }
+.flow-ch3 { animation: gd-ch3 var(--cycle) linear infinite; }
+
+@keyframes gd-plain-s { 0%, 5% { opacity: 1; } 11%, 96% { opacity: 0.18; } 100% { opacity: 1; } }
+@keyframes gd-lock-s { 0%, 5% { opacity: 0; } 11%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes gd-pk1 {
+  0%, 14% { opacity: 0; transform: translate(0, 0); }
+  16% { opacity: 1; transform: translate(0, 0); }
+  33% { opacity: 1; transform: translate(120px, -36px); }
+  35%, 100% { opacity: 0; transform: translate(120px, -36px); }
+}
+@keyframes gd-stored { 0%, 33% { opacity: 0; } 35%, 58% { opacity: 1; } 60%, 100% { opacity: 0; } }
+@keyframes gd-key {
+  0%, 36% { opacity: 0; transform: translate(0, 0); }
+  38% { opacity: 1; transform: translate(0, 0); }
+  42% { opacity: 1; transform: translate(0, 44px); }
+  54% { opacity: 1; transform: translate(266px, 44px); }
+  58%, 77% { opacity: 1; transform: translate(266px, -12px); }
+  81% { opacity: 1; transform: translate(306px, -31px); }
+  85%, 100% { opacity: 0; transform: translate(306px, -31px); }
+}
+@keyframes gd-ch1 { 0%, 40% { color: var(--line-strong); } 42%, 47% { color: var(--accent); } 49%, 100% { color: var(--line-strong); } }
+@keyframes gd-ch2 { 0%, 44% { color: var(--line-strong); } 46%, 51% { color: var(--accent); } 53%, 100% { color: var(--line-strong); } }
+@keyframes gd-ch3 { 0%, 48% { color: var(--line-strong); } 50%, 55% { color: var(--accent); } 57%, 100% { color: var(--line-strong); } }
+@keyframes gd-pk2 {
+  0%, 58% { opacity: 0; transform: translate(0, 0); }
+  60% { opacity: 1; transform: translate(0, 0); }
+  76% { opacity: 1; transform: translate(176px, 60px); }
+  78%, 100% { opacity: 0; transform: translate(176px, 60px); }
+}
+@keyframes gd-wiped { 0%, 60% { opacity: 0; } 64%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes gd-lock-r { 0%, 76% { opacity: 0; } 78%, 83% { opacity: 1; } 87%, 100% { opacity: 0; } }
+@keyframes gd-plain-r { 0%, 83% { opacity: 0; } 87%, 96% { opacity: 1; } 100% { opacity: 0; } }
+
+@keyframes gd-cap1 { 0%, 1% { opacity: 0; } 3%, 13% { opacity: 1; } 15%, 100% { opacity: 0; } }
+@keyframes gd-cap2 { 0%, 15% { opacity: 0; } 17%, 34% { opacity: 1; } 36%, 100% { opacity: 0; } }
+@keyframes gd-cap3 { 0%, 36% { opacity: 0; } 38%, 56% { opacity: 1; } 58%, 100% { opacity: 0; } }
+@keyframes gd-cap4 { 0%, 58% { opacity: 0; } 60%, 95% { opacity: 1; } 98%, 100% { opacity: 0; } }
+@keyframes gd-n1 { 0%, 1% { fill: var(--surface); } 3%, 13% { fill: var(--accent-soft); } 15%, 100% { fill: var(--surface); } }
+@keyframes gd-n2 { 0%, 15% { fill: var(--surface); } 17%, 34% { fill: var(--accent-soft); } 36%, 100% { fill: var(--surface); } }
+@keyframes gd-n3 { 0%, 36% { fill: var(--surface); } 38%, 56% { fill: var(--accent-soft); } 58%, 100% { fill: var(--surface); } }
+@keyframes gd-n4 { 0%, 58% { fill: var(--surface); } 60%, 95% { fill: var(--accent-soft); } 98%, 100% { fill: var(--surface); } }
+</style>
+<rect class="docs-bg" x="1" y="-15" width="478" height="302" rx="8"/>
+        <!-- guide lines: ciphertext via the server, link directly to the recipient -->
+        <g class="flow-guide">
+          <path d="M120 92 184 62M296 62l64 30"/>
+          <path d="M106 152v44h266v-44"/>
+        </g>
+        <!-- sender -->
+        <rect x="8" y="64" width="112" height="88" rx="8"/><path d="M8 82h112"/>
+        <path class="flow-plain-s" d="M28 102h72M28 116h72M28 130h44"/>
+        <g class="flow-lock flow-lock-s"><rect x="52" y="112" width="24" height="18" rx="3"/><path d="M57 112v-5a7 7 0 0 1 14 0v5"/></g>
+        <!-- server -->
+        <rect x="184" y="14" width="112" height="84" rx="8"/><path d="M184 42h112M184 70h112"/>
+        <path d="M198 28h.01M198 56h.01M198 84h.01" stroke-width="4"/>
+        <g class="flow-stored"><rect x="226" y="47" width="28" height="18" rx="3"/><path d="M232 56h16" stroke-dasharray="2 4"/></g>
+        <g class="flow-wiped"><rect x="226" y="47" width="28" height="18" rx="3" stroke-dasharray="3 3"/><path d="M236 52l8 8M244 52l-8 8"/></g>
+        <!-- recipient -->
+        <rect x="360" y="64" width="112" height="88" rx="8"/><path d="M360 82h112"/>
+        <path class="flow-plain-r" d="M380 102h72M380 116h72M380 130h44"/>
+        <g class="flow-lock flow-lock-r"><rect x="404" y="112" width="24" height="18" rx="3"/><path d="M409 112v-5a7 7 0 0 1 14 0v5"/></g>
+        <!-- moving parts -->
+        <g class="flow-packet flow-pk1"><rect x="107" y="83" width="26" height="18" rx="3"/><path d="M113 92h14" stroke-dasharray="2 4"/></g>
+        <g class="flow-packet flow-pk2"><rect x="227" y="47" width="26" height="18" rx="3"/><path d="M233 56h14" stroke-dasharray="2 4"/></g>
+        <g class="flow-key"><circle cx="100" cy="152" r="5"/><path d="M105 152h12M113 152v4M117 152v3"/></g>
+        <!-- ways to pass the link on: mail, chat, messenger -->
+        <g class="flow-channel flow-ch1"><rect x="205" y="213" width="18" height="13" rx="2"/><path d="M205 215l9 6 9-6"/></g>
+        <g class="flow-channel flow-ch2"><path d="M231 212h18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-9l-5 4v-4h-4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/></g>
+        <g class="flow-channel flow-ch3"><rect x="260" y="210" width="12" height="19" rx="2.5"/><path d="M265 225h2"/></g>
+        <!-- labels -->
+        <g class="flow-label">
+          <text x="240" y="2">Server</text>
+          <text x="64" y="171">Sender</text>
+          <text x="416" y="171">Recipient</text>
+          <text x="240" y="248">Mail, chat or messenger</text>
+        </g>
+        <!-- one caption line, shown only while its step runs -->
+        <g class="flow-caption">
+          <text x="240" y="279" class="flow-cap1">Your browser encrypts the secret.</text>
+          <text x="240" y="279" class="flow-cap2">The server receives only encrypted text.</text>
+          <text x="240" y="279" class="flow-cap3">You pass on the link with the key yourself.</text>
+          <text x="240" y="279" class="flow-cap4">The recipient decrypts, the server deletes.</text>
+        </g>
+        <!-- step numbers -->
+        <g class="flow-num">
+          <circle class="flow-n1" cx="64" cy="46" r="10"/><circle class="flow-n2" cx="152" cy="56" r="10"/><circle class="flow-n3" cx="240" cy="196" r="10"/><circle class="flow-n4" cx="328" cy="56" r="10"/>
+          <text x="64" y="50.5">1</text><text x="152" y="60.5">2</text><text x="240" y="200.5">3</text><text x="328" y="60.5">4</text>
+        </g>
+      </svg>

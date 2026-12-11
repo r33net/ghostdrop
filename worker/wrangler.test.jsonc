@@ -1,0 +1,28 @@
+// Configuration for the automated tests (tests/backends.mjs) and for trying
+// the Worker locally: npx wrangler dev -c worker/wrangler.test.jsonc
+// Local runs keep the database in a folder on disk, the id below is a dummy.
+{
+  "name": "ghostdrop-test",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ghostdrop",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": {
+    "POW_BITS": "8",
+    "RATE_WRITE": "40",
+    "RATE_READ": "0",
+    "ALLOWED_ORIGINS": "https://frontend.example"
+  }
+}

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en" data-title-de="FAQ · ghostdrop" data-title-en="FAQ · ghostdrop">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Frequently asked questions about ghostdrop: who can read a secret, what the password and the read receipt do, how request mode works.">
+<meta name="color-scheme" content="light dark">
+<title>FAQ · ghostdrop</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/ghostdrop.css?v=20">
+</head>
+<body>
+<div class="page">
+
+<header class="head">
+  <a class="brand" href="../" aria-label="ghostdrop">
+    <svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-3.4-3-3.3 3-3.3-3-3.3 3-3.3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2.4"/>
+      <circle cx="12.5" cy="14.5" r="1.6" fill="currentColor"/>
+      <circle cx="19.5" cy="14.5" r="1.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-name">ghostdrop</span>
+  </a>
+  <nav class="nav" aria-label="ghostdrop">
+    <a href="../" data-i18n="nav.tool">Tool</a>
+    <a href="../docs/" data-i18n="nav.docs">Docs</a>
+    <a href="../faq/" aria-current="page" data-i18n="nav.faq">FAQ</a>
+    <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="nav.source">GitHub</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="de">DE</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</header>
+
+<main class="prose">
+<div lang="de" class="faq">
+<h1>Häufige Fragen</h1>
+<p class="lead">Kurze Antworten. Die Einzelheiten stehen in der <a href="../docs/">Doku</a>.</p>
+  <details>
+    <summary>Kann der Betreiber meine Geheimnisse lesen?</summary>
+    <p>Nein, solange er die Seite unverändert ausliefert. Dein Browser verschlüsselt, bevor er etwas sendet, und der Schlüssel erreicht den Server nicht. Dort liegt nur verschlüsselter Text mit einer Ablaufzeit.</p>
+    <p>Ein Betreiber könnte allerdings verändertes JavaScript ausliefern, das den Klartext abgreift. Das gilt für jede Webseite, die im Browser verschlüsselt. Der Quelltext ist offen, damit du ihn prüfen oder ghostdrop selbst betreiben kannst.</p>
+  </details>
+  <details>
+    <summary>Was passiert, wenn jemand den Link abfängt?</summary>
+    <p>Beim Senden mit Passwort kann er den Link verbrauchen, das Geheimnis aber nicht lesen. Ohne Passwort kann er es lesen. In beiden Fällen findet der Empfänger das Geheimnis nicht mehr vor, und du siehst den Abruf in deiner Liste. Ändere das Geheimnis dann.</p>
+    <p>Beim Anfordern erfährt ein Mitleser nichts, weil im Link kein Schlüssel steht.</p>
+  </details>
+  <details>
+    <summary>Warum ein Passwort zusätzlich zum Link?</summary>
+    <p>Der Link allein öffnet sonst das Geheimnis. Mit Passwort braucht ein Angreifer zwei Dinge, die auf zwei verschiedenen Wegen unterwegs sind. Deshalb erzeugt ghostdrop im Standard eines.</p>
+    <p>Das erzeugte Passwort hat 16 Zeichen ohne verwechselbare Buchstaben und Ziffern, damit du es am Telefon durchgeben kannst.</p>
+  </details>
+  <details>
+    <summary>Was bedeutet „abgerufen“ in der Lesebestätigung?</summary>
+    <p>Jemand hat den Link geöffnet und auf „Geheimnis anzeigen“ geklickt. Der Server merkt sich dafür nur den Zeitpunkt. Wer es war, weiß er nicht.</p>
+    <p>Die Liste liegt in deinem Browser. Auf einem anderen Gerät oder nach dem Löschen der Browserdaten siehst du sie nicht mehr.</p>
+  </details>
+  <details>
+    <summary>Der Link zeigt „Dieses Geheimnis gibt es nicht mehr“. Was nun?</summary>
+    <p>Jemand hat es schon abgerufen, es ist abgelaufen, oder der Absender hat es zurückgerufen. Hast du es nicht selbst geöffnet, dann bitte den Absender um ein neues und sag ihm, dass ein Dritter es gelesen haben kann.</p>
+  </details>
+  <details>
+    <summary>Verbrauchen Link-Vorschauen in Mail oder Chat den Link?</summary>
+    <p>Nein. Programme, die Links vorab öffnen, laden nur die Seite. Das Geheimnis ruft erst der Klick auf „Geheimnis anzeigen“ ab.</p>
+  </details>
+  <details>
+    <summary>Wie lange bleibt ein Geheimnis gespeichert?</summary>
+    <p>Bis zum ersten Abruf, höchstens bis zur gewählten Gültigkeit. Danach löscht der Server es. Die Lesebestätigung bleibt im Standard noch sieben Tage nach Ablauf abrufbar und enthält nur den Zeitpunkt.</p>
+  </details>
+  <details>
+    <summary>Was ist am Anfordern-Modus besonders?</summary>
+    <p>Der Empfänger erzeugt ein Schlüsselpaar und verschickt nur einen Link ohne Schlüssel. Der Absender verschlüsselt für genau diesen Empfänger. Wer den Link mitliest, kann damit nichts anfangen.</p>
+    <p>Das Verfahren heißt X-Wing und verbindet ML-KEM-768 mit X25519. Die Übergabe bleibt damit auch vertraulich, wenn jemand den Verkehr heute aufzeichnet und später einen Quantencomputer hat.</p>
+  </details>
+  <details>
+    <summary>Warum lässt sich die Antwort nur in einem Browser öffnen?</summary>
+    <p>Der private Schlüssel der Anfrage verlässt den Browser nie, in dem du sie erzeugt hast. Das macht den Modus sicher, bindet ihn aber an dieses Gerät. Öffne die Antwort dort, wo du die Anfrage erstellt hast.</p>
+  </details>
+  <details>
+    <summary>Kann ich Dateien senden?</summary>
+    <p>Nein. ghostdrop nimmt Text bis 10.000 Bytes an. Das reicht für Passwörter, Schlüssel, Zertifikate im PEM-Format und kurze Konfigurationen.</p>
+  </details>
+  <details>
+    <summary>Brauche ich ein Konto? Setzt ghostdrop Cookies?</summary>
+    <p>Weder noch. Es gibt keine Konten, keine Cookies, kein Tracking und keine Skripte von fremden Servern. Im lokalen Speicher deines Browsers liegen nur die gewählte Sprache und deine eigenen Listen.</p>
+  </details>
+  <details>
+    <summary>Ist ghostdrop von unabhängiger Seite geprüft?</summary>
+    <p>Nein. Es gibt kein unabhängiges Sicherheits-Audit. Die Verschlüsselung stammt aus der WebCrypto-Schnittstelle des Browsers und aus der Bibliothek noble-post-quantum, die ebenfalls nicht unabhängig geprüft ist. X-Wing ist noch ein Entwurf bei der IETF. Bedenke das, bevor du Geheimnisse übergibst, die viele Jahre geheim bleiben müssen.</p>
+  </details>
+  <details>
+    <summary>Kann ich ghostdrop selbst betreiben?</summary>
+    <p>Ja. Der Quelltext steht unter Apache-2.0 auf <a href="https://github.com/r33net/ghostdrop" rel="noopener">GitHub</a>. Du brauchst entweder einen Webspace mit PHP oder ein Cloudflare-Konto. Die Anleitung steht im README.</p>
+  </details>
+</div>
+
+<div lang="en" class="faq">
+<h1>Frequently asked questions</h1>
+<p class="lead">Short answers. The details are in the <a href="../docs/">docs</a>.</p>
+  <details>
+    <summary>Can the operator read my secrets?</summary>
+    <p>No, as long as the operator serves the page unchanged. Your browser encrypts before it sends anything, and the key does not reach the server. The server holds only encrypted text with an expiry time.</p>
+    <p>An operator could, however, serve changed JavaScript that captures the plain text. That holds for every web page that encrypts in the browser. The source is open so that you can check it or run ghostdrop yourself.</p>
+  </details>
+  <details>
+    <summary>What happens if someone intercepts the link?</summary>
+    <p>In send mode with a password they can use the link up but cannot read the secret. Without a password they can read it. Either way the recipient finds the secret gone, and you see the fetch in your list. Change the secret in that case.</p>
+    <p>In request mode someone reading along learns nothing, because the link holds no key.</p>
+  </details>
+  <details>
+    <summary>Why a password on top of the link?</summary>
+    <p>Otherwise the link alone opens the secret. With a password an attacker needs two things that travel by two different routes. That is why ghostdrop generates one by default.</p>
+    <p>The generated password has 16 characters without look-alike letters and digits, so you can read it out on the phone.</p>
+  </details>
+  <details>
+    <summary>What does “fetched” mean in the read receipt?</summary>
+    <p>Someone opened the link and clicked “Show secret”. The server keeps only the time of that. It does not know who it was.</p>
+    <p>The list lives in your browser. On another device, or after clearing the browser data, you no longer see it.</p>
+  </details>
+  <details>
+    <summary>The link says “This secret no longer exists”. What now?</summary>
+    <p>Someone has already fetched it, it has expired, or the sender has revoked it. If you did not open it yourself, ask the sender for a new one and tell them a third party may have read it.</p>
+  </details>
+  <details>
+    <summary>Do link previews in mail or chat use the link up?</summary>
+    <p>No. Programs that open links in advance only load the page. The secret is fetched only by the click on “Show secret”.</p>
+  </details>
+  <details>
+    <summary>How long is a secret stored?</summary>
+    <p>Until the first fetch, at most until the chosen lifetime ends. Then the server deletes it. By default the read receipt stays available for seven more days after expiry and holds only the time.</p>
+  </details>
+  <details>
+    <summary>What is special about request mode?</summary>
+    <p>The recipient generates a key pair and sends out only a link without a key. The sender encrypts for exactly this recipient. Someone who reads the link cannot do anything with it.</p>
+    <p>The scheme is called X-Wing and combines ML-KEM-768 with X25519. The handover stays confidential even if someone records the traffic today and owns a quantum computer later.</p>
+  </details>
+  <details>
+    <summary>Why can the answer be opened in one browser only?</summary>
+    <p>The private key of the request never leaves the browser in which you created it. That makes the mode secure but ties it to this device. Open the answer where you created the request.</p>
+  </details>
+  <details>
+    <summary>Can I send files?</summary>
+    <p>No. ghostdrop takes text of up to 10,000 bytes. That is enough for passwords, keys, certificates in PEM format and short configurations.</p>
+  </details>
+  <details>
+    <summary>Do I need an account? Does ghostdrop set cookies?</summary>
+    <p>Neither. There are no accounts, no cookies, no tracking and no scripts from other servers. Your browser's local storage holds only the chosen language and your own lists.</p>
+  </details>
+  <details>
+    <summary>Has ghostdrop been audited independently?</summary>
+    <p>No. There has been no independent security audit. The encryption comes from the browser's WebCrypto API and from the noble-post-quantum library, which has not been audited independently either. X-Wing is still a draft at the IETF. Bear that in mind before you hand over secrets that must stay secret for many years.</p>
+  </details>
+  <details>
+    <summary>Can I run ghostdrop myself?</summary>
+    <p>Yes. The source is on <a href="https://github.com/r33net/ghostdrop" rel="noopener">GitHub</a> under Apache-2.0. You need either web space with PHP or a Cloudflare account. The guide is in the README.</p>
+  </details>
+</div>
+</main>
+
+<footer class="foot">
+  <span><a href="https://github.com/r33net/ghostdrop" rel="noopener">ghostdrop</a> <span data-i18n="foot.by">by</span> <a href="https://www.r33net.de/" rel="noopener">r33net.de</a>, <span data-i18n="foot.license">open source under Apache-2.0</span></span>
+  <span class="foot-legal">
+    <a id="foot-imprint" hidden data-i18n="foot.imprint"></a>
+    <a id="foot-privacy" hidden data-i18n="foot.privacy"></a>
+  </span>
+</footer>
+
+</div>
+<script src="../config.js?v=2"></script>
+<script type="module" src="../js/page.js?v=20"></script>
+</body>
+</html>

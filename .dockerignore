@@ -1,0 +1,15 @@
+.git
+node_modules
+.wrangler
+tests
+worker
+vendor-src
+docs
+scripts
+cli
+api/config.php
+api/data
+docker/.env
+site
+instance
+dist

@@ -1,0 +1,10 @@
+node_modules/
+api/config.php
+api/data/*
+!api/data/.htaccess
+.DS_Store
+.wrangler/
+docker/.env
+dist/
+instance/
+worker/wrangler.jsonc

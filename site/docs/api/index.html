@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en" data-title-de="API · ghostdrop Doku" data-title-en="API · ghostdrop docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="The ghostdrop HTTP API: actions, proof of work and where the full reference is.">
+<meta name="color-scheme" content="light dark">
+<title>API · ghostdrop docs</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/ghostdrop.css?v=20">
+</head>
+<body>
+<div class="page page-docs">
+
+<header class="head">
+  <a class="brand" href="../../" aria-label="ghostdrop">
+    <svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-3.4-3-3.3 3-3.3-3-3.3 3-3.3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2.4"/>
+      <circle cx="12.5" cy="14.5" r="1.6" fill="currentColor"/>
+      <circle cx="19.5" cy="14.5" r="1.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-name">ghostdrop</span>
+  </a>
+  <nav class="nav" aria-label="ghostdrop">
+    <a href="../../" data-i18n="nav.tool">Tool</a>
+    <a href="../../docs/" aria-current="page" data-i18n="nav.docs">Docs</a>
+    <a href="../../faq/" data-i18n="nav.faq">FAQ</a>
+    <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="nav.source">GitHub</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="de">DE</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</header>
+
+<div class="docs">
+  <nav class="docnav" aria-label="Documentation">
+    <p class="docnav-group"><span lang="de">Benutzen</span><span lang="en">Using it</span></p>
+    <ul>
+      <li><a href="../"><span lang="de">Überblick</span><span lang="en">Overview</span></a></li>
+      <li><a href="../send/"><span lang="de">Senden</span><span lang="en">Send</span></a></li>
+      <li><a href="../request/"><span lang="de">Anfordern</span><span lang="en">Request</span></a></li>
+      <li><a href="../security/"><span lang="de">Sicherheit</span><span lang="en">Security</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Werkzeuge</span><span lang="en">Tools</span></p>
+    <ul>
+      <li><a href="../cli/"><span lang="de">Kommandozeile</span><span lang="en">Command line</span></a></li>
+      <li><a href="../chat/"><span lang="de">Slack, Teams und Co.</span><span lang="en">Slack, Teams and others</span></a></li>
+      <li><a href="../api/" aria-current="page"><span lang="de">API</span><span lang="en">API</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Selbst betreiben</span><span lang="en">Run it yourself</span></p>
+    <ul>
+      <li><a href="../self-hosting/"><span lang="de">Überblick und PHP</span><span lang="en">Overview and PHP</span></a></li>
+      <li><a href="../cloudflare/"><span lang="de">Cloudflare</span><span lang="en">Cloudflare</span></a></li>
+      <li><a href="../docker/"><span lang="de">Docker</span><span lang="en">Docker</span></a></li>
+      <li><a href="../tls/"><span lang="de">HTTPS und Zertifikate</span><span lang="en">HTTPS and certificates</span></a></li>
+      <li><a href="../configuration/"><span lang="de">Konfiguration</span><span lang="en">Configuration</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Hintergrund</span><span lang="en">Background</span></p>
+    <ul>
+      <li><a href="../crypto/"><span lang="de">Kryptografie</span><span lang="en">Cryptography</span></a></li>
+    </ul>
+  </nav>
+
+  <main class="prose">
+<div lang="de">
+<h1>API</h1>
+<p class="lead">Die Seite und die Kommandozeile sprechen mit dem Server über elf Aktionen an einer Adresse. Der Server nimmt nur fertig verschlüsselte Blobs an: Verschlüsseln muss dein Client selbst.</p>
+<pre><code>curl &#x27;https://ghostdrop.de/api/?a=info&#x27;
+{&quot;version&quot;:1,&quot;ttl_options&quot;:[3600,86400,604800],&quot;max_secret_blob&quot;:14000,&quot;max_answer_blob&quot;:15600}</code></pre>
+
+<h2>Aktionen</h2>
+
+<table>
+  <thead><tr><th>Aktion</th><th>Methode</th><th>Zweck</th></tr></thead>
+  <tbody>
+    <tr><th><code>info</code></th><td>GET</td><td>Einstellungen der Instanz</td></tr>
+    <tr><th><code>challenge</code></th><td>GET</td><td>Aufgabe für den Proof of Work</td></tr>
+    <tr><th><code>secret.create</code></th><td>POST*</td><td>verschlüsseltes Geheimnis ablegen</td></tr>
+    <tr><th><code>secret.status</code></th><td>GET</td><td>prüfen, ob ein Geheimnis existiert, ohne es abzurufen</td></tr>
+    <tr><th><code>secret.take</code></th><td>POST</td><td>Geheimnis abrufen und löschen</td></tr>
+    <tr><th><code>secret.receipt</code></th><td>POST</td><td>Lesebestätigung abfragen</td></tr>
+    <tr><th><code>secret.revoke</code></th><td>POST</td><td>ungelesenes Geheimnis zurückrufen</td></tr>
+    <tr><th><code>request.create</code></th><td>POST*</td><td>Anfrage mit öffentlichem Schlüssel anlegen</td></tr>
+    <tr><th><code>request.get</code></th><td>GET</td><td>öffentlichen Schlüssel einer Anfrage holen</td></tr>
+    <tr><th><code>request.answer</code></th><td>POST*</td><td>verschlüsselte Antwort ablegen</td></tr>
+    <tr><th><code>request.collect</code></th><td>POST</td><td>Antwort abholen und löschen</td></tr>
+    <tr><th><code>request.cancel</code></th><td>POST</td><td>Anfrage zurückziehen</td></tr>
+  </tbody>
+</table>
+
+<p>* braucht einen Proof of Work.</p>
+<p>Alle Aufrufe gehen an <code>api/?a=&lt;Aktion&gt;</code>. Antworten sind JSON, Fehler kommen als HTTP-Status mit <code>{"error": "&lt;Code&gt;"}</code>. Es gibt kein Konto und keinen API-Key.</p>
+
+<h2>Proof of Work</h2>
+<p>Schreibende Aufrufe kosten etwas Rechenzeit, damit niemand den Speicher im Vorbeigehen füllt. Eine Aufgabe gilt 300 Sekunden und genau einmal.</p>
+<pre><code>GET  api/?a=challenge            → {&quot;challenge&quot;: &quot;…&quot;, &quot;bits&quot;: 16}
+find a nonce so that SHA-256(challenge + &quot;:&quot; + nonce) starts with 16 zero bits
+POST api/?a=secret.create        ← {&quot;blob&quot;: &quot;…&quot;, &quot;ttl&quot;: 86400, &quot;pow&quot;: {&quot;challenge&quot;: &quot;…&quot;, &quot;nonce&quot;: &quot;…&quot;}}</code></pre>
+
+<h2>Limits</h2>
+<p>Im Standard 30 schreibende und 300 lesende Aufrufe pro Anschluss und Stunde. Darüber antwortet der Server mit 429 und <code>Retry-After</code>.</p>
+
+<h2>Vollständige Referenz</h2>
+<p>Felder, Fehlercodes, Link- und Blob-Formate stehen in <a href="https://github.com/r33net/ghostdrop/blob/main/docs/API.md" rel="noopener">docs/API.md</a>. Wer einen eigenen Client baut, übernimmt am besten <a href="https://github.com/r33net/ghostdrop/blob/main/public/js/crypto.js" rel="noopener">crypto.js</a>: Die Datei läuft unverändert im Browser und in Node.js. Beide Backends (PHP und Cloudflare Worker) halten sich an dieselbe Referenz und laufen gegen dieselben Tests.</p>
+</div>
+
+<div lang="en">
+<h1>API</h1>
+<p class="lead">The page and the command line talk to the server through eleven actions at one address. The server accepts finished encrypted blobs only: your client has to do the encryption.</p>
+<pre><code>curl &#x27;https://ghostdrop.de/api/?a=info&#x27;
+{&quot;version&quot;:1,&quot;ttl_options&quot;:[3600,86400,604800],&quot;max_secret_blob&quot;:14000,&quot;max_answer_blob&quot;:15600}</code></pre>
+
+<h2>Actions</h2>
+
+<table>
+  <thead><tr><th>Action</th><th>Method</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><th><code>info</code></th><td>GET</td><td>settings of the instance</td></tr>
+    <tr><th><code>challenge</code></th><td>GET</td><td>task for the proof of work</td></tr>
+    <tr><th><code>secret.create</code></th><td>POST*</td><td>store an encrypted secret</td></tr>
+    <tr><th><code>secret.status</code></th><td>GET</td><td>check whether a secret exists without fetching it</td></tr>
+    <tr><th><code>secret.take</code></th><td>POST</td><td>fetch a secret and delete it</td></tr>
+    <tr><th><code>secret.receipt</code></th><td>POST</td><td>ask for the read receipt</td></tr>
+    <tr><th><code>secret.revoke</code></th><td>POST</td><td>revoke an unread secret</td></tr>
+    <tr><th><code>request.create</code></th><td>POST*</td><td>create a request with a public key</td></tr>
+    <tr><th><code>request.get</code></th><td>GET</td><td>get the public key of a request</td></tr>
+    <tr><th><code>request.answer</code></th><td>POST*</td><td>store an encrypted answer</td></tr>
+    <tr><th><code>request.collect</code></th><td>POST</td><td>collect an answer and delete it</td></tr>
+    <tr><th><code>request.cancel</code></th><td>POST</td><td>withdraw a request</td></tr>
+  </tbody>
+</table>
+
+<p>* needs a proof of work.</p>
+<p>All calls go to <code>api/?a=&lt;action&gt;</code>. Answers are JSON, errors come as an HTTP status with <code>{"error": "&lt;code&gt;"}</code>. There is no account and no API key.</p>
+
+<h2>Proof of work</h2>
+<p>Write calls cost a little computing time so that nobody fills the storage in passing. A challenge is valid for 300 seconds and exactly once.</p>
+<pre><code>GET  api/?a=challenge            → {&quot;challenge&quot;: &quot;…&quot;, &quot;bits&quot;: 16}
+find a nonce so that SHA-256(challenge + &quot;:&quot; + nonce) starts with 16 zero bits
+POST api/?a=secret.create        ← {&quot;blob&quot;: &quot;…&quot;, &quot;ttl&quot;: 86400, &quot;pow&quot;: {&quot;challenge&quot;: &quot;…&quot;, &quot;nonce&quot;: &quot;…&quot;}}</code></pre>
+
+<h2>Limits</h2>
+<p>By default 30 write and 300 read calls per connection and hour. Beyond that the server answers with 429 and <code>Retry-After</code>.</p>
+
+<h2>Full reference</h2>
+<p>Fields, error codes, link and blob formats are in <a href="https://github.com/r33net/ghostdrop/blob/main/docs/API.md" rel="noopener">docs/API.md</a>. If you build your own client, take <a href="https://github.com/r33net/ghostdrop/blob/main/public/js/crypto.js" rel="noopener">crypto.js</a>: the file runs unchanged in the browser and in Node.js. Both backends (PHP and Cloudflare Worker) follow the same reference and run against the same tests.</p>
+</div>
+
+<nav class="pager" aria-label="Pages">
+  <a class="pager-prev" href="../chat/"><span lang="de">Slack, Teams und Co.</span><span lang="en">Slack, Teams and others</span></a>
+  <a class="pager-next" href="../self-hosting/"><span lang="de">Überblick und PHP</span><span lang="en">Overview and PHP</span></a>
+</nav>
+  </main>
+</div>
+
+<footer class="foot">
+  <span><a href="https://github.com/r33net/ghostdrop" rel="noopener">ghostdrop</a> <span data-i18n="foot.by">by</span> <a href="https://www.r33net.de/" rel="noopener">r33net.de</a>, <span data-i18n="foot.license">open source under Apache-2.0</span></span>
+  <span class="foot-legal">
+    <a id="foot-imprint" hidden data-i18n="foot.imprint"></a>
+    <a id="foot-privacy" hidden data-i18n="foot.privacy"></a>
+  </span>
+</footer>
+
+</div>
+<script src="../../config.js?v=2"></script>
+<script type="module" src="../../js/page.js?v=20"></script>
+</body>
+</html>

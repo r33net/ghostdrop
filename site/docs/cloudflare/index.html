@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en" data-title-de="Cloudflare · ghostdrop Doku" data-title-en="Cloudflare · ghostdrop docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Run ghostdrop on Cloudflare Workers with a D1 database.">
+<meta name="color-scheme" content="light dark">
+<title>Cloudflare · ghostdrop docs</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/ghostdrop.css?v=20">
+</head>
+<body>
+<div class="page page-docs">
+
+<header class="head">
+  <a class="brand" href="../../" aria-label="ghostdrop">
+    <svg class="brand-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M6 28V14a10 10 0 0 1 20 0v14l-3.4-3-3.3 3-3.3-3-3.3 3-3.3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2.4"/>
+      <circle cx="12.5" cy="14.5" r="1.6" fill="currentColor"/>
+      <circle cx="19.5" cy="14.5" r="1.6" fill="currentColor"/>
+    </svg>
+    <span class="brand-name">ghostdrop</span>
+  </a>
+  <nav class="nav" aria-label="ghostdrop">
+    <a href="../../" data-i18n="nav.tool">Tool</a>
+    <a href="../../docs/" aria-current="page" data-i18n="nav.docs">Docs</a>
+    <a href="../../faq/" data-i18n="nav.faq">FAQ</a>
+    <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="nav.source">GitHub</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="de">DE</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</header>
+
+<div class="docs">
+  <nav class="docnav" aria-label="Documentation">
+    <p class="docnav-group"><span lang="de">Benutzen</span><span lang="en">Using it</span></p>
+    <ul>
+      <li><a href="../"><span lang="de">Überblick</span><span lang="en">Overview</span></a></li>
+      <li><a href="../send/"><span lang="de">Senden</span><span lang="en">Send</span></a></li>
+      <li><a href="../request/"><span lang="de">Anfordern</span><span lang="en">Request</span></a></li>
+      <li><a href="../security/"><span lang="de">Sicherheit</span><span lang="en">Security</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Werkzeuge</span><span lang="en">Tools</span></p>
+    <ul>
+      <li><a href="../cli/"><span lang="de">Kommandozeile</span><span lang="en">Command line</span></a></li>
+      <li><a href="../chat/"><span lang="de">Slack, Teams und Co.</span><span lang="en">Slack, Teams and others</span></a></li>
+      <li><a href="../api/"><span lang="de">API</span><span lang="en">API</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Selbst betreiben</span><span lang="en">Run it yourself</span></p>
+    <ul>
+      <li><a href="../self-hosting/"><span lang="de">Überblick und PHP</span><span lang="en">Overview and PHP</span></a></li>
+      <li><a href="../cloudflare/" aria-current="page"><span lang="de">Cloudflare</span><span lang="en">Cloudflare</span></a></li>
+      <li><a href="../docker/"><span lang="de">Docker</span><span lang="en">Docker</span></a></li>
+      <li><a href="../tls/"><span lang="de">HTTPS und Zertifikate</span><span lang="en">HTTPS and certificates</span></a></li>
+      <li><a href="../configuration/"><span lang="de">Konfiguration</span><span lang="en">Configuration</span></a></li>
+    </ul>
+    <p class="docnav-group"><span lang="de">Hintergrund</span><span lang="en">Background</span></p>
+    <ul>
+      <li><a href="../crypto/"><span lang="de">Kryptografie</span><span lang="en">Cryptography</span></a></li>
+    </ul>
+  </nav>
+
+  <main class="prose">
+<div lang="de">
+<h1>Cloudflare</h1>
+<p class="lead">Ein Worker liefert die Seite aus <code>public/</code> und beantwortet <code>/api/</code> selbst. Gespeichert wird in einer D1-Datenbank. Einen eigenen Server brauchst du nicht.</p>
+
+<h2>Aufsetzen</h2>
+<pre><code>npm ci
+npx wrangler login
+npx wrangler d1 create ghostdrop
+cp worker/wrangler.example.jsonc worker/wrangler.jsonc
+# put the database_id from the &quot;d1 create&quot; output into worker/wrangler.jsonc
+npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc
+npx wrangler deploy -c worker/wrangler.jsonc</code></pre>
+<p>Danach läuft die Instanz unter der workers.dev-Adresse, die Wrangler ausgibt.</p>
+
+<h2>Eigene Domain</h2>
+<p>Die Domain muss als Zone in deinem Cloudflare-Konto liegen. Trag sie in <code>worker/wrangler.jsonc</code> ein und stell erneut bereit. Den DNS-Eintrag und das Zertifikat legt Cloudflare an.</p>
+<pre><code>&quot;routes&quot;: [{ &quot;pattern&quot;: &quot;secrets.example.org&quot;, &quot;custom_domain&quot;: true }],
+&quot;workers_dev&quot;: false</code></pre>
+
+<h2>Einstellungen der Zone</h2>
+<p>Cloudflare kann eigene Skripte in Seiten einfügen. Auf einer Seite, die Geheimnisse verarbeitet, soll kein fremder Code laufen. Lass für die Domain deshalb ausgeschaltet:</p>
+<ul>
+  <li>Rocket Loader</li>
+  <li>E-Mail-Adressverschleierung</li>
+  <li>die automatische Einbindung von Web Analytics</li>
+  <li>„Bot Fight“-Modus und andere Prüfungen, die JavaScript oder Zwischenseiten einschieben</li>
+</ul>
+<p>Sinnvoll sind dagegen „Immer HTTPS verwenden“, TLS 1.2 als Mindestversion und eine Regel zur Durchsatzbegrenzung auf <code>/api</code> als grober Flutschutz vor dem Worker.</p>
+
+<h2>Automatisch bereitstellen</h2>
+<p>Unter „Workers und Pages“ kannst du das Repository verbinden. Als Bereitstellungsbefehl trägst du <code>npx wrangler deploy -c worker/wrangler.jsonc</code> ein, einen Build-Befehl braucht es nicht. Jeder Push auf den gewählten Branch geht dann live.</p>
+<p>Bringt ein Update eine neue Datei unter <code>worker/migrations/</code> mit, dann führ <code>npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc</code> vor dem Deploy noch einmal aus. Der Deploy-Befehl ändert die Datenbank nicht.</p>
+
+<h2>Gut zu wissen</h2>
+<ul>
+  <li>Die Einstellungen stehen unter <code>vars</code> in <code>worker/wrangler.jsonc</code>, siehe <a href="../configuration/">Konfiguration</a>.</li>
+  <li>Abgelaufene Einträge entfernt ein Cron-Trigger alle 15 Minuten.</li>
+  <li>Beim Anlegen der Datenbank kannst du ein Hoheitsgebiet wählen, zum Beispiel die Europäische Union.</li>
+  <li>Protokolle des Workers sind im Beispiel nicht eingeschaltet. Lass es dabei.</li>
+</ul>
+</div>
+
+<div lang="en">
+<h1>Cloudflare</h1>
+<p class="lead">A Worker serves the page from <code>public/</code> and answers <code>/api/</code> itself. Storage is a D1 database. You need no server of your own.</p>
+
+<h2>Setup</h2>
+<pre><code>npm ci
+npx wrangler login
+npx wrangler d1 create ghostdrop
+cp worker/wrangler.example.jsonc worker/wrangler.jsonc
+# put the database_id from the &quot;d1 create&quot; output into worker/wrangler.jsonc
+npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc
+npx wrangler deploy -c worker/wrangler.jsonc</code></pre>
+<p>After that the instance runs under the workers.dev address Wrangler prints.</p>
+
+<h2>Your own domain</h2>
+<p>The domain has to be a zone in your Cloudflare account. Enter it in <code>worker/wrangler.jsonc</code> and deploy again. Cloudflare creates the DNS record and the certificate.</p>
+<pre><code>&quot;routes&quot;: [{ &quot;pattern&quot;: &quot;secrets.example.org&quot;, &quot;custom_domain&quot;: true }],
+&quot;workers_dev&quot;: false</code></pre>
+
+<h2>Zone settings</h2>
+<p>Cloudflare can insert scripts of its own into pages. No foreign code should run on a page that handles secrets. So keep these switched off for the domain:</p>
+<ul>
+  <li>Rocket Loader</li>
+  <li>Email Address Obfuscation</li>
+  <li>the automatic Web Analytics snippet</li>
+  <li>Bot Fight Mode and other checks that insert JavaScript or interstitial pages</li>
+</ul>
+<p>Worth having, on the other hand: “Always Use HTTPS”, TLS 1.2 as the minimum version and a rate limiting rule on <code>/api</code> as a coarse flood guard in front of the Worker.</p>
+
+<h2>Deploying automatically</h2>
+<p>Under “Workers &amp; Pages” you can connect the repository. Enter <code>npx wrangler deploy -c worker/wrangler.jsonc</code> as the deploy command; no build command is needed. Every push to the chosen branch then goes live.</p>
+<p>If an update brings a new file under <code>worker/migrations/</code>, run <code>npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc</code> again before you deploy. The deploy command does not change the database.</p>
+
+<h2>Good to know</h2>
+<ul>
+  <li>The settings are under <code>vars</code> in <code>worker/wrangler.jsonc</code>, see <a href="../configuration/">Configuration</a>.</li>
+  <li>A cron trigger removes expired entries every 15 minutes.</li>
+  <li>When you create the database you can pick a jurisdiction, for example the European Union.</li>
+  <li>The example does not switch on Worker logs. Keep it that way.</li>
+</ul>
+</div>
+
+<nav class="pager" aria-label="Pages">
+  <a class="pager-prev" href="../self-hosting/"><span lang="de">Überblick und PHP</span><span lang="en">Overview and PHP</span></a>
+  <a class="pager-next" href="../docker/"><span lang="de">Docker</span><span lang="en">Docker</span></a>
+</nav>
+  </main>
+</div>
+
+<footer class="foot">
+  <span><a href="https://github.com/r33net/ghostdrop" rel="noopener">ghostdrop</a> <span data-i18n="foot.by">by</span> <a href="https://www.r33net.de/" rel="noopener">r33net.de</a>, <span data-i18n="foot.license">open source under Apache-2.0</span></span>
+  <span class="foot-legal">
+    <a id="foot-imprint" hidden data-i18n="foot.imprint"></a>
+    <a id="foot-privacy" hidden data-i18n="foot.privacy"></a>
+  </span>
+</footer>
+
+</div>
+<script src="../../config.js?v=2"></script>
+<script type="module" src="../../js/page.js?v=20"></script>
+</body>
+</html>

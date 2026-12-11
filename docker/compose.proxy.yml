@@ -1,0 +1,37 @@
+# ghostdrop behind a reverse proxy you already run (nginx, Nginx Proxy Manager,
+# Caddy, Traefik, HAProxy, Cloudflare Tunnel). The container listens on
+# 127.0.0.1:8080 only; your proxy terminates TLS and passes the client
+# address in X-Forwarded-For.
+#
+#   docker compose -f docker/compose.proxy.yml up -d --build
+#
+# Proxy on another machine? Set GHOSTDROP_BIND to this host's LAN address and
+# GHOSTDROP_TRUSTED_PROXIES to the proxy's address (docker/.env).
+# Instructions and proxy examples: docker/README.md, docker/nginx.example.conf
+services:
+  ghostdrop:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: ${GHOSTDROP_IMAGE:-ghostdrop}
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]
+    mem_limit: 256m
+    ports:
+      - "${GHOSTDROP_BIND:-127.0.0.1}:${GHOSTDROP_PORT:-8080}:80"
+    environment:
+      GHOSTDROP_TRUSTED_PROXIES: ${GHOSTDROP_TRUSTED_PROXIES:-}
+      GHOSTDROP_IP_HEADER: ${GHOSTDROP_IP_HEADER:-}
+      GHOSTDROP_TTL_OPTIONS: ${GHOSTDROP_TTL_OPTIONS:-}
+      GHOSTDROP_POW_BITS: ${GHOSTDROP_POW_BITS:-}
+      GHOSTDROP_RATE_WRITE: ${GHOSTDROP_RATE_WRITE:-}
+      GHOSTDROP_RATE_READ: ${GHOSTDROP_RATE_READ:-}
+      GHOSTDROP_RECEIPT_DAYS: ${GHOSTDROP_RECEIPT_DAYS:-}
+    volumes:
+      - data:/var/lib/ghostdrop
+
+volumes:
+  data:

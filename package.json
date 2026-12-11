@@ -1,0 +1,28 @@
+{
+  "name": "ghostdrop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "One-time secret sharing with end-to-end encryption and a post-quantum request mode",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "ghostdrop": "cli/ghostdrop.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:vendor": "node scripts/build-vendor.mjs",
+    "build:docs": "node scripts/build-docs.mjs && python3 scripts/docs/build.py",
+    "build:site": "node scripts/build-site.mjs",
+    "test": "node --test",
+    "dev": "php -S 127.0.0.1:8080 scripts/dev-router.php",
+    "dev:site": "node scripts/build-site.mjs && GHOSTDROP_ROOT=dist php -S 127.0.0.1:8080 scripts/dev-router.php",
+    "dev:worker": "wrangler d1 migrations apply ghostdrop --local -c worker/wrangler.test.jsonc && wrangler dev -c worker/wrangler.test.jsonc --port 8080"
+  },
+  "devDependencies": {
+    "@noble/post-quantum": "0.8.0",
+    "esbuild": "0.25.12",
+    "wrangler": "4.173.1"
+  }
+}

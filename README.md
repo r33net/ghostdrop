@@ -1,0 +1,629 @@
+# ghostdrop
+
+**DE:** Übergib ein Passwort, einen PSK oder einen API-Key über einen Link, der nur einmal funktioniert. Der Browser verschlüsselt, der Server speichert nur Unlesbares und löscht es beim ersten Abruf. Im Modus „Anfordern“ schützt X-Wing (ML-KEM-768 + X25519) die Übergabe auch gegen spätere Quantencomputer.
+
+**EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers.
+
+Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.1.0 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
+
+---
+
+## Deutsch
+
+<img src="docs/flow-de.svg" alt="Animierte Zeichnung: Der Browser des Absenders verschlüsselt, der Server speichert nur verschlüsselten Text, der Link mit dem Schlüssel geht direkt an den Empfänger, dessen Browser entschlüsselt, und der Server löscht seine Kopie" width="620">
+
+ghostdrop hat zwei Modi:
+
+- **Senden.** Du gibst das Geheimnis ein und bekommst einen Einmal-Link. Der
+  Schlüssel steht im Teil des Links hinter dem `#`. Diesen Teil schicken
+  Browser nicht an den Server. Im Standard erzeugt ghostdrop dazu ein
+  Passwort, das du getrennt weitergibst. Du kannst auch ein eigenes setzen
+  oder ohne Passwort senden. Eine Lesebestätigung zeigt dir, ob und wann der
+  Empfänger das Geheimnis abgerufen hat.
+- **Anfordern.** Wer das Geheimnis braucht, erzeugt einen Anfrage-Link. Darin
+  stehen nur eine Kennung und der Fingerprint eines öffentlichen Schlüssels.
+  Mitlesen ist also zwecklos. Die Antwort verschlüsselt der Absender mit
+  X-Wing (ML-KEM-768 und X25519), öffnen kann sie nur der Browser, der die
+  Anfrage erstellt hat.
+
+Der Anfordern-Modus unterscheidet ghostdrop von den meisten Werkzeugen dieser
+Art: Die Übergabe bleibt auch dann vertraulich, wenn jemand den Verkehr heute
+mitschneidet und später einen Quantencomputer hat.
+
+Ohne Konten, ohne Cookies, ohne fremde Skripte. Die Oberfläche gibt es auf
+Deutsch und Englisch. Für den Server hast du die Wahl zwischen zwei Backends
+mit derselben API:
+
+- **PHP** (`api/`): für jeden Webspace mit PHP, speichert in Dateien, braucht
+  keine Datenbank und keinen Build-Schritt.
+- **Cloudflare Worker** (`worker/`): läuft ohne eigenen Server bei Cloudflare
+  und speichert in einer D1-Datenbank.
+
+<p>
+  <img src="docs/send-de.png" alt="Senden: Einmal-Link, erzeugtes Passwort und die Liste der gesendeten Geheimnisse" width="400" align="top">
+  <img src="docs/request-de.png" alt="Anfordern: Anfrage-Link mit Prüfcode und die geöffnete Antwort" width="400" align="top">
+</p>
+
+### Wovor ghostdrop schützt
+
+| Angreifer | Senden | Anfordern |
+|---|---|---|
+| Liest die Festplatte oder die Backups des Servers | sieht verschlüsselten Text und Ablaufzeiten | sieht verschlüsselten Text, öffentliche Schlüssel und Ablaufzeiten |
+| Liest den Link unterwegs mit (Mail, Chat) | mit Passwort (Standard): kann den Blob abrufen und damit verbrauchen, aber nicht lesen. Ohne Passwort: kann das Geheimnis lesen. In beiden Fällen findet der Empfänger es nicht mehr vor, und die Lesebestätigung zeigt den Abruf | erfährt nichts, im Link steht kein Schlüssel |
+| Schneidet heute mit und hat später einen Quantencomputer | der Schlüssel reist im Link, es kommt also darauf an, wie du den Link verschickt hast | X-Wing hält die Antwort vertraulich |
+| Link-Vorschauen und Mail-Scanner, die den Link öffnen | verbrauchen ihn nicht, erst ein Klick ruft das Geheimnis ab | nicht betroffen |
+| Betreibt den Server und tauscht den öffentlichen Schlüssel einer Anfrage aus | trifft nicht zu | der Browser des Absenders vergleicht den Schlüssel mit dem Fingerprint im Link und bricht ab |
+
+Grenzen, die du kennen solltest:
+
+- Ein Betreiber, der verändertes JavaScript ausliefert, kann alles lesen. Das
+  gilt für jede Webseite, die im Browser verschlüsselt. Vertraust du dem
+  Betreiber nicht, dann betreib eine eigene Kopie.
+- Wer den Anfrage-Link verändern kann, bevor er beim Absender ankommt, kann
+  einen eigenen Link unterschieben. Vergleicht den Prüfcode am Telefon, wenn es
+  darauf ankommt.
+- Der private Schlüssel einer Anfrage liegt unverschlüsselt im lokalen Speicher
+  des Browsers, bis die Antwort geöffnet ist. Wer die Browserdaten löscht,
+  verliert ihn und damit die Antwort.
+- Ein schwaches eigenes Passwort schützt wenig: Wer den Link hat, kann den
+  Blob abrufen und Passwörter offline durchprobieren. Das erzeugte Passwort
+  ist dafür lang genug.
+- Die Lesebestätigung sagt, dass jemand abgerufen hat, aber nicht wer.
+- ghostdrop ist nicht unabhängig geprüft, siehe [SECURITY.md](SECURITY.md).
+
+### So funktioniert es
+
+**Senden**
+
+1. Der Browser erzeugt einen zufälligen 256-Bit-Schlüssel für den Link.
+2. Daraus leitet er mit HKDF-SHA-256 den AES-Schlüssel ab. Mit Passwort geht
+   PBKDF2-HMAC-SHA-256 über das Passwort als HKDF-Salt ein (600.000 Runden,
+   zufälliges Salt mit 16 Bytes). Der Empfänger braucht dann Link und Passwort.
+3. Er füllt den Text auf ein Vielfaches von 256 Bytes auf, damit der Server ein
+   kurzes Passwort nicht von einem langen Schlüssel unterscheiden kann, und
+   verschlüsselt mit AES-256-GCM.
+4. Der Server speichert den Blob unter einer zufälligen Kennung mit Ablaufzeit.
+5. Der Link lautet `https://host/#s/<Kennung>/<Schlüssel>`.
+6. Die Seite des Empfängers fragt zuerst nur, ob es das Geheimnis noch gibt.
+   Nach einem Klick holt sie den Blob, der Server löscht ihn im selben Schritt,
+   und der Browser entschlüsselt.
+7. Für die Lesebestätigung erzeugt der Browser des Absenders ein zufälliges
+   Token und gibt dem Server dessen Hash mit. Beim Abruf merkt sich der Server
+   den Zeitpunkt. Mit dem Token fragt der Absender später den Stand ab:
+   wartet, abgerufen oder ungelesen abgelaufen.
+
+Das automatisch erzeugte Passwort hat 16 Zeichen in vier Gruppen aus einem
+Alphabet ohne verwechselbare Zeichen (kein i, l, o, 0, 1), rund 79 Bit.
+
+**Anfordern**
+
+1. Der Browser des Empfängers erzeugt ein X-Wing-Schlüsselpaar und ein
+   zufälliges Token. Privaten Schlüssel und Token behält er. An den Server
+   gehen der öffentliche Schlüssel und der Hash des Tokens.
+2. Der Link lautet `https://host/#r/<Kennung>/<Fingerprint>`. Der Fingerprint
+   sind die ersten 128 Bit von SHA-256 über den öffentlichen Schlüssel.
+3. Der Browser des Absenders lädt den öffentlichen Schlüssel, prüft ihn gegen
+   den Fingerprint, kapselt ein gemeinsames Geheimnis und verschlüsselt den
+   Text mit AES-256-GCM. Jede Anfrage nimmt nur eine Antwort an.
+4. Der Browser des Empfängers legt das Token vor und holt die Antwort ab. Der
+   Server löscht Anfrage und Antwort, der Browser entschlüsselt mit dem
+   privaten Schlüssel und verwirft ihn danach.
+
+Der Server besitzt keinen Schlüssel, mit dem sich etwas entschlüsseln ließe.
+Er schreibt keine Logs. Für die Lesebestätigung hält er den Zeitpunkt des
+Abrufs fest, sonst nichts über den Abrufenden. IP-Adressen hält er nur als Hash mit Server-Schlüssel
+fest, der stündlich wechselt, und nur für das Rate-Limit.
+
+### Installation mit PHP
+
+Voraussetzungen: PHP 8.1 oder neuer mit Schreibrecht auf einen Ordner, HTTPS.
+WebCrypto arbeitet nur auf HTTPS-Seiten (und auf `localhost`).
+
+**Alles auf einem Host**
+
+1. Kopier den Inhalt von `public/` in den Ordner, der ghostdrop ausliefern soll.
+2. Kopier den Ordner `api/` in denselben Ordner, sodass die API unter `…/api/`
+   antwortet.
+3. Kopier `api/config.sample.php` nach `api/config.php` und setz `data_dir` auf
+   einen Ordner außerhalb des Web-Verzeichnisses, in den PHP schreiben darf.
+4. Öffne die Seite und schick dir selbst ein Geheimnis.
+
+**Seite und API auf verschiedenen Hosts** (zum Beispiel ein statischer Host für die Seite)
+
+1. Leg `public/` auf den statischen Host und `api/` auf den PHP-Host.
+2. Trag in `public/config.js` bei `api` die volle Adresse der API ein.
+3. Ergänze in `public/index.html` und `public/_headers` den Origin der API bei
+   `connect-src` in der Content Security Policy.
+4. Trag in `api/config.php` den Origin der Seite bei `allowed_origins` ein.
+
+**Einstellungen** (`api/config.php`)
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `data_dir` | `api/data` | Ordner für die verschlüsselten Blobs |
+| `allowed_origins` | `[]` | Origins, die die API aus dem Browser aufrufen dürfen |
+| `ttl_options` | 1 Stunde, 1 Tag, 7 Tage | wählbare Gültigkeiten in Sekunden |
+| `max_secret_blob`, `max_answer_blob` | 14000, 15600 | Größengrenzen in base64url-Zeichen, der Standard reicht für 10.000 Bytes Text |
+| `pow_bits` | 16 | Proof of Work für schreibende Anfragen, 0 schaltet ihn ab |
+| `rate_limits` | 30 schreibend, 300 lesend | Anfragen pro Client und Stunde, 0 schaltet ein Limit ab |
+| `receipt_days` | 7 | so viele Tage nach Ablauf eines Geheimnisses bleibt die Lesebestätigung abrufbar |
+| `ip_header` | `null` | `$_SERVER`-Schlüssel mit der Client-Adresse hinter einem Reverse Proxy |
+
+`public/config.js` kennt außerdem `imprint` und `privacy`: Links für die
+Fußzeile.
+
+**Header**
+
+`public/index.html` bringt eine Content Security Policy als Meta-Tag mit.
+Hosts, die `public/_headers` lesen (Cloudflare Pages, Netlify), senden sie
+zusätzlich als Header zusammen mit `frame-ancestors 'none'`. Auf Apache oder
+nginx setzt du die Header aus dieser Datei selbst.
+
+`api/.htaccess` lässt Apache nur `index.php` ausliefern. Auf nginx sperrst du
+den Rest des Ordners so:
+
+```nginx
+location ~ ^/api/(?!(index\.php)?$) { return 404; }
+```
+
+**Aufräumen**
+
+Die API entfernt abgelaufene Einträge von Zeit zu Zeit selbst. Soll das
+pünktlich geschehen, ruf das Aufräum-Skript per Cron auf:
+
+```
+*/15 * * * * php /pfad/zu/api/cleanup.php
+```
+
+### Installation bei Cloudflare
+
+Der Worker liefert die Seite aus `public/` und beantwortet `/api/` selbst.
+Seite und API liegen damit unter derselben Adresse. Du brauchst ein
+Cloudflare-Konto, der kostenlose Tarif reicht.
+
+```sh
+npm ci
+npx wrangler login
+npx wrangler d1 create ghostdrop
+cp worker/wrangler.example.jsonc worker/wrangler.jsonc
+# database_id aus der Ausgabe von "d1 create" in worker/wrangler.jsonc eintragen
+npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc
+npx wrangler deploy -c worker/wrangler.jsonc
+```
+
+Eine eigene Domain trägst du unter `routes` in `worker/wrangler.jsonc` ein.
+Die Einstellungen stehen dort unter `vars` und entsprechen denen des
+PHP-Backends: `TTL_OPTIONS`, `MAX_SECRET_BLOB`, `MAX_ANSWER_BLOB`, `POW_BITS`,
+`RATE_WRITE`, `RATE_READ`, `RECEIPT_DAYS`, `ALLOWED_ORIGINS`. Abgelaufene
+Einträge entfernt ein Cron-Trigger alle 15 Minuten.
+
+Nach einem Update mit neuer Datei unter `worker/migrations/` führst du
+`wrangler d1 migrations apply` vor dem Deploy noch einmal aus.
+
+Cloudflare kann eigene Skripte in Seiten einfügen. Lass für die Domain
+deshalb Rocket Loader, die E-Mail-Verschleierung, die automatische Einbindung
+von Web Analytics und die JavaScript-Erkennung des Bot-Schutzes ausgeschaltet.
+Sonst läuft fremder Code auf einer Seite, die Geheimnisse verarbeitet.
+
+### Kommandozeile
+
+Dasselbe aus dem Terminal und aus Skripten, mit derselben Krypto-Datei wie die
+Seite. Braucht Node.js 20 oder neuer und lädt keine weiteren Pakete nach.
+
+```sh
+npm link                                   # macht den Befehl "ghostdrop" verfügbar
+echo -n "hunter2" | ghostdrop send         # Link und Passwort ausgeben
+ghostdrop open 'https://ghostdrop.de/#s/…' # abrufen und entschlüsseln
+ghostdrop request --note "PSK Partner X"   # Anfrage-Link erzeugen
+ghostdrop collect                          # Antworten abholen
+```
+
+Das Geheimnis kommt über die Standardeingabe, aus `--file` oder aus einer
+verdeckten Eingabe, nie als Argument. `--notify` postet den Link (nie das
+Passwort) an den Webhook in `GHOSTDROP_WEBHOOK`, zum Beispiel für Slack.
+`GHOSTDROP_SERVER` oder `--server` wählt eine eigene Instanz. Alle Befehle und
+Optionen: `ghostdrop --help` und die
+[Doku zur Kommandozeile](https://ghostdrop.de/docs/cli/).
+
+### Docker
+
+Ein kleines Image (30 bis 45 MB je nach Architektur, Alpine, Apache und PHP), HTTPS übernimmt ein
+Reverse Proxy davor. Drei Compose-Dateien liegen bei:
+
+| Datei | Für |
+|---|---|
+| `docker/compose.traefik.yml` | Server mit freien Ports 80/443, Traefik holt das Let's-Encrypt-Zertifikat |
+| `docker/compose.nginx.yml` | dasselbe mit nginx-proxy und acme-companion |
+| `docker/compose.proxy.yml` | hinter einem vorhandenen Proxy (nginx, NPM, Caddy, Cloudflare Tunnel), lauscht auf 127.0.0.1:8080 |
+
+```sh
+cp docker/.env.example docker/.env         # GHOSTDROP_DOMAIN und ACME_EMAIL setzen
+docker compose -f docker/compose.traefik.yml --env-file docker/.env up -d --build
+```
+
+Schritt-für-Schritt-Anleitung, alle Einstellungen und Fehlersuche:
+[`docker/README.md`](docker/README.md).
+
+### Schutz vor Missbrauch
+
+ghostdrop nimmt nur Text an, höchstens 10.000 Bytes, und hält im Standard
+nichts länger als sieben Tage. Schreibende Anfragen brauchen einen Proof of
+Work, der einen Browser den Bruchteil einer Sekunde kostet, und jeder Client
+hat eine begrenzte Zahl von Anfragen pro Stunde. Ein Captcha gibt es nicht,
+weil ein Captcha-Skript von einem fremden Server das Geheimnis aus der Seite
+lesen könnte.
+
+### Entwicklung
+
+```sh
+npm ci            # esbuild und die festgelegten noble-Pakete
+npm test          # Krypto-Tests und API-Tests gegen beide Backends
+npm run dev       # Seite und PHP-API auf http://127.0.0.1:8080
+npm run dev:worker  # Seite und Worker mit lokaler D1 auf http://127.0.0.1:8080
+npm run build:docs  # animierte Zeichnung für dieses README neu erzeugen
+```
+
+`public/js/vendor/noble.js` ist ein Bündel aus `@noble/post-quantum` und
+dessen Abhängigkeiten. `npm run build:vendor` baut es aus den Versionen, die
+`package-lock.json` festlegt. Der SHA-256 des Bündels steht in
+`public/js/vendor/noble.sha256`. Bau es neu und vergleich, wenn du es prüfen
+willst.
+
+Aufbau:
+
+```
+public/               das Tool: index.html, css/, js/, config.js. Mehr braucht eine Installation nicht
+public/js/crypto.js   gesamte Ver- und Entschlüsselung
+public/js/vendor/     gebündelte noble-Bibliotheken
+api/                  PHP-Backend: index.php (Routen), lib.php (Speicher, Limits)
+worker/               Cloudflare-Backend: src/index.js, migrations/, wrangler.example.jsonc
+docs/                 API-Referenz, animierte Zeichnung
+tests/                node --test
+scripts/              Vendor- und Doku-Build, Router für den lokalen Testserver
+site/                 Doku und FAQ von ghostdrop.de, nicht Teil einer Installation
+```
+
+Docker-Image und Download enthalten nur `public/` und `api/`. Die Doku-Seiten
+unter `site/docs/` erzeugt `npm run build:docs` aus `scripts/docs/`.
+`npm run build:site` baut Tool, Doku und FAQ zu einer Webseite nach `dist/`
+zusammen, `npm run dev:site` zeigt sie lokal.
+
+### API
+
+Ein Einstieg, `api/index.php?a=<Aktion>` oder kurz `api/?a=<Aktion>`. Beide
+Backends verhalten sich gleich, dieselben Tests prüfen beide. POST-Inhalte und
+alle Antworten sind JSON. Die vollständige Referenz mit Beispielen, Fehlercodes und den
+Blob-Formaten steht in [docs/API.md](docs/API.md) (auf Englisch).
+
+| Aktion | Methode | Zweck |
+|---|---|---|
+| `info` | GET | Grenzen und Gültigkeiten |
+| `challenge` | GET | Proof-of-Work-Aufgabe für die nächste schreibende Anfrage |
+| `secret.create` | POST | verschlüsseltes Geheimnis ablegen |
+| `secret.status` | GET | gibt es das Geheimnis noch, ohne es zu verbrauchen |
+| `secret.take` | POST | Geheimnis ausliefern und löschen |
+| `secret.receipt` | POST | Lesebestätigung: wartet, abgerufen oder abgelaufen |
+| `request.create` | POST | öffentlichen Schlüssel einer Anfrage ablegen |
+| `request.get` | GET | öffentlicher Schlüssel und ob die Anfrage beantwortet ist |
+| `request.answer` | POST | verschlüsselte Antwort ablegen, geht einmal |
+| `request.collect` | POST | Antwort ausliefern, Anfrage und Antwort löschen |
+| `request.cancel` | POST | Anfrage zurückziehen |
+
+### Dank
+
+Die Post-Quanten-Teile stammen aus
+[noble-post-quantum](https://github.com/paulmillr/noble-post-quantum) von Paul
+Miller (MIT).
+
+### Lizenz
+
+Apache-2.0, siehe [LICENSE](LICENSE) und [NOTICE](NOTICE). ghostdrop kommt von
+[r33net.de](https://www.r33net.de/). Betreibst du es irgendwo, freut sich der
+Autor über einen Link in der Fußzeile.
+
+---
+
+## English
+
+<img src="docs/flow-en.svg" alt="Animated drawing: the sender's browser encrypts, the server stores only encrypted text, the link with the key goes directly to the recipient, whose browser decrypts, and the server deletes its copy" width="620">
+
+ghostdrop has two modes:
+
+- **Send.** You type the secret and get a one-time link. The key sits in the
+  part of the link behind the `#`, which browsers do not send to the server.
+  By default ghostdrop also generates a password that you pass on separately.
+  You can set your own instead or send without one. A read receipt shows
+  whether and when the recipient fetched the secret.
+- **Request.** The person who needs the secret creates a request link. It
+  holds an id and the fingerprint of a public key, so intercepting it is
+  pointless. The sender encrypts the answer with X-Wing (ML-KEM-768 plus
+  X25519) and only the browser that created the request can open it.
+
+Request mode sets ghostdrop apart from most tools of this kind: the handover
+stays confidential even if someone records the traffic today and owns a
+quantum computer later.
+
+No accounts, no cookies, no third-party scripts. German and English user
+interface. For the server you choose between two backends with the same API:
+
+- **PHP** (`api/`): for any web space with PHP, stores in files, needs no
+  database and no build step.
+- **Cloudflare Worker** (`worker/`): runs on Cloudflare without a server of
+  your own and stores in a D1 database.
+
+<p>
+  <img src="docs/send-en.png" alt="Send: one-time link, generated password and the list of sent secrets" width="400" align="top">
+  <img src="docs/request-en.png" alt="Request: request link with check code and the opened answer" width="400" align="top">
+</p>
+
+### What ghostdrop protects against
+
+| Attacker | Send mode | Request mode |
+|---|---|---|
+| Reads the server's disk or backups | sees ciphertext and expiry times | sees ciphertext, public keys and expiry times |
+| Reads the link on its way (mail, chat) | with a password (default): can fetch the blob and so use it up, but cannot read it. Without a password: can read the secret. Either way the recipient finds it gone and the read receipt shows the fetch | learns nothing, the link holds no key |
+| Records traffic today, owns a quantum computer later | the key travels in the link, so this depends on how you sent the link | X-Wing keeps the answer confidential |
+| Link previews and mail scanners that open the link | do not use it up, the secret is only fetched after a click | not affected |
+| Runs the server and swaps the public key of a request | not applicable | the sender's browser compares the key with the fingerprint in the link and refuses |
+
+Limits you should know:
+
+- An operator who serves changed JavaScript can read everything. That holds
+  for every web page that encrypts in the browser. If you do not trust the
+  operator, run your own copy.
+- Someone who can change the request link before it reaches the sender can
+  put in a link of their own. Compare the check code on the phone when it
+  matters.
+- The private key of a request sits unencrypted in the browser's local
+  storage until the answer has been opened. Clearing the browser data loses
+  it, and the answer with it.
+- A weak password of your own protects little: someone who has the link can
+  fetch the blob and try passwords offline. The generated password is long
+  enough for that.
+- The read receipt tells you that someone fetched the secret, not who.
+- ghostdrop has not been audited. See [SECURITY.md](SECURITY.md).
+
+### How it works
+
+**Send mode**
+
+1. The browser creates a random 256-bit link key.
+2. It derives the AES key with HKDF-SHA-256. With a password, the HKDF salt is
+   PBKDF2-HMAC-SHA-256 of the password (600,000 iterations, random 16-byte
+   salt). The recipient then needs both the link and the password.
+3. It pads the text to a multiple of 256 bytes, so the server cannot tell a
+   short password from a long key, and encrypts with AES-256-GCM.
+4. The server stores the blob under a random id with an expiry time.
+5. The link is `https://host/#s/<id>/<link key>`.
+6. The recipient's page first asks whether the secret exists. After a click it
+   fetches the blob, the server deletes it in the same step, and the browser
+   decrypts.
+7. For the read receipt the sender's browser creates a random token and gives
+   the server its hash. On the fetch the server notes the time. With the token
+   the sender later asks for the state: waiting, fetched or expired unread.
+
+The generated password has 16 characters in four groups from an alphabet
+without look-alike characters (no i, l, o, 0, 1), about 79 bits.
+
+**Request mode**
+
+1. The recipient's browser creates an X-Wing key pair and a random token. It
+   keeps the private key and the token and sends the public key and the hash
+   of the token to the server.
+2. The link is `https://host/#r/<id>/<fingerprint>`. The fingerprint is the
+   first 128 bits of SHA-256 over the public key.
+3. The sender's browser loads the public key, checks it against the
+   fingerprint, encapsulates a shared secret and encrypts the text with
+   AES-256-GCM. Each request takes one answer.
+4. The recipient's browser presents the token to collect the answer. The server
+   deletes request and answer, the browser decrypts with the private key and
+   then forgets it.
+
+The server holds no key that could decrypt anything. For the read receipt it
+keeps the time of the fetch and nothing else about who fetched. It writes no logs and
+keeps IP addresses only as a keyed hash that changes every hour, for the rate
+limit.
+
+### Install with PHP
+
+Requirements: PHP 8.1 or newer with write access to one folder, HTTPS.
+WebCrypto only works on HTTPS pages (and on `localhost`).
+
+**Everything on one host**
+
+1. Copy the contents of `public/` into the folder that should serve ghostdrop.
+2. Copy the folder `api/` into that same folder, so that the API answers at
+   `…/api/`.
+3. Copy `api/config.sample.php` to `api/config.php` and set `data_dir` to a
+   folder outside the web root that PHP may write to.
+4. Open the page and send yourself a secret.
+
+**Page and API on different hosts** (for example a static host for the page)
+
+1. Deploy `public/` on the static host and `api/` on the PHP host.
+2. In `public/config.js` set `api` to the full address of the API.
+3. In `public/index.html` and `public/_headers` add the API's origin to
+   `connect-src` in the Content Security Policy.
+4. In `api/config.php` add the page's origin to `allowed_origins`.
+
+**Settings** (`api/config.php`)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `data_dir` | `api/data` | Folder for the encrypted blobs |
+| `allowed_origins` | `[]` | Origins that may call the API from the browser |
+| `ttl_options` | 1 hour, 1 day, 7 days | Lifetimes a client may choose, in seconds |
+| `max_secret_blob`, `max_answer_blob` | 14000, 15600 | Size limits in base64url characters; the defaults fit 10,000 bytes of text |
+| `pow_bits` | 16 | Proof of work for write requests, 0 turns it off |
+| `rate_limits` | 30 writes, 300 reads | Requests per client and hour, 0 turns a limit off |
+| `receipt_days` | 7 | days after a secret's expiry during which the read receipt can still be asked for |
+| `ip_header` | `null` | `$_SERVER` key with the client address behind a reverse proxy |
+
+`public/config.js` also takes `imprint` and `privacy`: links for the footer.
+
+**Headers**
+
+`public/index.html` carries a Content Security Policy as a meta tag. Hosts
+that read `public/_headers` (Cloudflare Pages, Netlify) also send it as a
+header together with `frame-ancestors 'none'`. On Apache or nginx set the
+headers from that file yourself.
+
+`api/.htaccess` lets Apache serve `index.php` only. On nginx block the rest of
+the folder:
+
+```nginx
+location ~ ^/api/(?!(index\.php)?$) { return 404; }
+```
+
+**Cleanup**
+
+The API removes expired entries now and then while it runs. To have it done
+on time, call the cleanup script from cron:
+
+```
+*/15 * * * * php /path/to/api/cleanup.php
+```
+
+### Install on Cloudflare
+
+The Worker serves the page from `public/` and answers `/api/` itself, so page
+and API share one address. You need a Cloudflare account; the free plan is
+enough.
+
+```sh
+npm ci
+npx wrangler login
+npx wrangler d1 create ghostdrop
+cp worker/wrangler.example.jsonc worker/wrangler.jsonc
+# put the database_id from the "d1 create" output into worker/wrangler.jsonc
+npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc
+npx wrangler deploy -c worker/wrangler.jsonc
+```
+
+Add your own domain under `routes` in `worker/wrangler.jsonc`. The settings
+live there under `vars` and match those of the PHP backend: `TTL_OPTIONS`,
+`MAX_SECRET_BLOB`, `MAX_ANSWER_BLOB`, `POW_BITS`, `RATE_WRITE`, `RATE_READ`,
+`RECEIPT_DAYS`, `ALLOWED_ORIGINS`. A cron trigger removes expired entries
+every 15 minutes.
+
+After an update that brings a new file under `worker/migrations/`, run
+`wrangler d1 migrations apply` again before you deploy.
+
+Cloudflare can insert scripts of its own into pages. For this domain keep
+Rocket Loader, email obfuscation, the automatic Web Analytics snippet and the
+JavaScript detections of bot protection switched off. Otherwise foreign code
+runs on a page that handles secrets.
+
+### Command line
+
+The same from the terminal and from scripts, using the same crypto file as the
+page. Needs Node.js 20 or newer and downloads no further packages.
+
+```sh
+npm link                                   # makes the command "ghostdrop" available
+echo -n "hunter2" | ghostdrop send         # prints link and password
+ghostdrop open 'https://ghostdrop.de/#s/…' # fetch and decrypt
+ghostdrop request --note "PSK partner X"   # create a request link
+ghostdrop collect                          # fetch the answers
+```
+
+The secret comes from standard input, from `--file` or from a hidden prompt,
+never as an argument. `--notify` posts the link (never the password) to the
+webhook in `GHOSTDROP_WEBHOOK`, for example for Slack. `GHOSTDROP_SERVER` or
+`--server` picks your own instance. All commands and options:
+`ghostdrop --help` and the
+[command line docs](https://ghostdrop.de/docs/cli/).
+
+### Docker
+
+A small image (30 to 45 MB depending on the architecture, Alpine, Apache and PHP); a reverse proxy in front
+handles HTTPS. Three compose files come with it:
+
+| File | For |
+|---|---|
+| `docker/compose.traefik.yml` | a server with ports 80/443 free, Traefik fetches the Let's Encrypt certificate |
+| `docker/compose.nginx.yml` | the same with nginx-proxy and acme-companion |
+| `docker/compose.proxy.yml` | behind a proxy you already run (nginx, NPM, Caddy, Cloudflare Tunnel), listens on 127.0.0.1:8080 |
+
+```sh
+cp docker/.env.example docker/.env         # set GHOSTDROP_DOMAIN and ACME_EMAIL
+docker compose -f docker/compose.traefik.yml --env-file docker/.env up -d --build
+```
+
+Step-by-step guide, all settings and troubleshooting:
+[`docker/README.md`](docker/README.md).
+
+### Abuse protection
+
+ghostdrop takes text only, up to 10,000 bytes, and keeps nothing longer than
+seven days by default. Write requests need a proof of work that costs a
+browser a fraction of a second, and each client gets a limited number of
+requests per hour. There is no captcha, because a captcha script from another
+server could read the secret from the page.
+
+### Development
+
+```sh
+npm ci            # esbuild and the pinned noble packages
+npm test          # crypto tests and API tests against both backends
+npm run dev       # page and PHP API on http://127.0.0.1:8080
+npm run dev:worker  # page and Worker with a local D1 on http://127.0.0.1:8080
+npm run build:docs  # rebuild the animated drawing for this README
+```
+
+`public/js/vendor/noble.js` is a bundle of `@noble/post-quantum` and its
+dependencies, built with `npm run build:vendor` from the versions pinned in
+`package-lock.json`. The SHA-256 of the bundle is in
+`public/js/vendor/noble.sha256`; rebuild and compare if you want to check it.
+
+Layout:
+
+```
+public/            the tool: index.html, css/, js/, config.js. An installation needs nothing else
+public/js/crypto.js   all encryption and decryption
+public/js/vendor/     bundled noble libraries
+docs/              API reference, animated drawing (npm run build:docs)
+api/               PHP backend: index.php (routes), lib.php (storage, limits)
+worker/            Cloudflare backend: src/index.js, migrations/, wrangler.example.jsonc
+tests/             node --test
+scripts/           vendor and docs build, router for the local dev server
+site/              documentation and FAQ of ghostdrop.de, not part of an installation
+```
+
+The Docker image and the download hold only `public/` and `api/`. The
+documentation pages under `site/docs/` come from `scripts/docs/` through
+`npm run build:docs`. `npm run build:site` puts tool, documentation and FAQ
+together as one website in `dist/`; `npm run dev:site` shows it locally.
+
+### API
+
+One entry point, `api/index.php?a=<action>` or `api/?a=<action>` for short.
+Both backends behave the same and the same tests check both. POST bodies and
+all answers are JSON. The full reference with examples, error codes and the blob formats is in
+[docs/API.md](docs/API.md).
+
+| Action | Method | Purpose |
+|---|---|---|
+| `info` | GET | limits and lifetimes |
+| `challenge` | GET | proof-of-work challenge for the next write |
+| `secret.create` | POST | store an encrypted secret |
+| `secret.status` | GET | does the secret exist, without using it up |
+| `secret.take` | POST | return the secret and delete it |
+| `secret.receipt` | POST | read receipt: waiting, fetched or expired |
+| `request.create` | POST | store the public key of a request |
+| `request.get` | GET | public key and whether the request has an answer |
+| `request.answer` | POST | store the encrypted answer, works once |
+| `request.collect` | POST | return the answer, delete request and answer |
+| `request.cancel` | POST | withdraw a request |
+
+### Credits
+
+The post-quantum parts come from
+[noble-post-quantum](https://github.com/paulmillr/noble-post-quantum) by Paul
+Miller (MIT).
+
+### License
+
+Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). ghostdrop is made by
+[r33net.de](https://www.r33net.de/). If you run it somewhere, a link back in
+the footer is welcome.

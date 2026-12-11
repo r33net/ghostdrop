@@ -1,0 +1,39 @@
+<?php
+// Copy this file to config.php and adjust it. Without a config.php the
+// defaults below apply. config.php is not part of the repository.
+
+return [
+    // Where the encrypted blobs are stored. Put this outside the web root if
+    // you can. The folder must be writable by PHP.
+    'data_dir' => __DIR__ . '/data',
+
+    // Origins that may call the API from the browser. Only needed when the
+    // page and the API are on different hosts, for example
+    // ['https://www.example.org'].
+    'allowed_origins' => [],
+
+    // Lifetimes a client may choose, in seconds.
+    'ttl_options' => [3600, 86400, 604800],
+
+    // Upper limits for the stored blobs in base64url characters. The defaults
+    // fit 10,000 bytes of text plus padding and headers.
+    'max_secret_blob' => 14000,
+    'max_answer_blob' => 15600,
+
+    // Proof of work for write requests in leading zero bits. 16 costs a
+    // browser a fraction of a second. 0 turns it off.
+    'pow_bits' => 16,
+
+    // Requests per client and hour. 0 turns a limit off.
+    'rate_limits' => ['write' => 30, 'read' => 300],
+
+    // How many days after a secret's expiry the sender can still ask whether
+    // it was fetched. The server keeps only the time of the fetch.
+    'receipt_days' => 7,
+
+    // Behind a reverse proxy, name the $_SERVER key that carries the client
+    // address, for example 'HTTP_CF_CONNECTING_IP' behind Cloudflare. Only
+    // set this if the proxy is the only way to reach the API, otherwise
+    // clients can fake the header.
+    'ip_header' => null,
+];
