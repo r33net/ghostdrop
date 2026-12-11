@@ -288,6 +288,11 @@ unter `site/docs/` erzeugt `npm run build:docs` aus `scripts/docs/`.
 `npm run build:site` baut Tool, Doku und FAQ zu einer Webseite nach `dist/`
 zusammen, `npm run dev:site` zeigt sie lokal.
 
+GitHub Actions (`.github/workflows/`) führt bei jedem Push die Tests aus, baut
+das Image und prüft es mit Trivy. Ein Tag wie `v0.1.0`, passend zur Version in
+`package.json`, veröffentlicht das Image für amd64 und arm64 auf Docker Hub und
+GHCR und hängt den Download für PHP-Hosts an das GitHub-Release.
+
 ### API
 
 Ein Einstieg, `api/index.php?a=<Aktion>` oder kurz `api/?a=<Aktion>`. Beide
@@ -594,6 +599,11 @@ The Docker image and the download hold only `public/` and `api/`. The
 documentation pages under `site/docs/` come from `scripts/docs/` through
 `npm run build:docs`. `npm run build:site` puts tool, documentation and FAQ
 together as one website in `dist/`; `npm run dev:site` shows it locally.
+
+GitHub Actions (`.github/workflows/`) runs the tests on every push, builds the
+image and scans it with Trivy. A tag like `v0.1.0` that matches the version in
+`package.json` publishes the image for amd64 and arm64 to Docker Hub and GHCR
+and attaches the download for PHP hosts to the GitHub release.
 
 ### API
 
