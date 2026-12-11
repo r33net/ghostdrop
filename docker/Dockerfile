@@ -24,7 +24,9 @@ LABEL org.opencontainers.image.title="ghostdrop" \
 
 # Only what ghostdrop needs: Apache, the PHP core (hash, json, random), ctype
 # and OPcache. No compiler, no curl, no further PHP extensions.
-RUN apk add --no-cache apache2 php84 php84-apache2 php84-ctype php84-opcache \
+# The upgrade pulls security fixes that are newer than the base image.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache apache2 php84 php84-apache2 php84-ctype php84-opcache \
  && rm -rf /etc/apache2/conf.d /var/www/localhost \
  && install -d -o apache -g apache -m 700 /var/lib/ghostdrop \
  && install -d -m 755 /run/apache2
