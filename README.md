@@ -4,7 +4,7 @@
 
 **EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers.
 
-Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.2.0 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
+Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.2.1 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
 
 ---
 
@@ -283,6 +283,10 @@ Das Geheimnis kommt über die Standardeingabe, aus `--file` oder aus einer
 verdeckten Eingabe, nie als Argument. `--notify` postet den Link (nie das
 Passwort) an den Webhook in `GHOSTDROP_WEBHOOK`, zum Beispiel für Slack.
 `GHOSTDROP_SERVER` oder `--server` wählt eine eigene Instanz. Alle Befehle und
+In der PowerShell gibt es `echo -n` nicht, und eine Pipe hängt einen
+Zeilenumbruch an das Geheimnis. Ruf dort `ghostdrop send` ohne Pipe auf und
+gib das Geheimnis verdeckt ein.
+
 Optionen: `ghostdrop --help` und die
 [Doku zur Kommandozeile](https://ghostdrop.de/docs/cli/). Ohne Installation
 geht es mit `npx ghostdrop-cli send`, aus einem Klon des Repos mit `npm link`.
@@ -650,6 +654,10 @@ webhook in `GHOSTDROP_WEBHOOK`, for example for Slack. `GHOSTDROP_SERVER` or
 `ghostdrop --help` and the
 [command line docs](https://ghostdrop.de/docs/cli/). Without installing it:
 `npx ghostdrop-cli send`; from a clone of the repository: `npm link`.
+
+PowerShell has no `echo -n`, and a pipe appends a line break to the secret.
+Run `ghostdrop send` without a pipe there and type the secret at the hidden
+prompt.
 
 ### Abuse protection
 
