@@ -20,7 +20,7 @@
 }
 
 /* Dark colours: when the system asks for them and the visitor has not chosen
-   light, or when the visitor has chosen dark (js/theme.js sets data-theme). */
+   light, or when the visitor has chosen dark (js/boot.js sets data-theme). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0f171a;
@@ -121,6 +121,10 @@ h1:focus { outline: none; }
 .brand:hover { color: var(--ink); }
 .brand-mark { color: var(--accent); flex: none; }
 .brand-name { font-size: 1.25rem; font-weight: 650; letter-spacing: -0.01em; }
+
+/* Until js/site.js has filled in the texts, js/boot.js marks the page as
+   pending: better a blank spot for a moment than the other language. */
+html[data-pending] [data-i18n] { visibility: hidden; }
 
 /* Language and theme: one bordered button each, theme first. The language
    button shows the current language, the theme button the moon in light and

@@ -41,6 +41,7 @@ export function initSite(onLanguage = () => {}) {
 
   const render = () => {
     applyTexts();
+    delete document.documentElement.dataset.pending; // set by js/boot.js
     const title = document.documentElement.dataset[getLang() === 'de' ? 'titleDe' : 'titleEn'];
     if (title) document.title = title;
     for (const button of document.querySelectorAll('[data-lang-toggle]')) button.setAttribute('aria-label', t('switch.lang'));
