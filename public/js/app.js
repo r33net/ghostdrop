@@ -378,10 +378,17 @@ function entryTitle(entry) {
   return entry.label || t('list.unnamed', { date: formatDate(entry.created) });
 }
 
-function renderOpened({ entry, text, failed }) {
+function renderOpened(answer) {
+  const { entry, text, failed } = answer;
   const item = el('li', { class: 'item' }, [el('p', { class: 'item-title', text: entryTitle(entry) })]);
+  // The answer exists only in this page; hiding it removes it for good.
+  const hide = el('button', { type: 'button', class: 'btn btn-quiet', 'data-i18n': 'list.hide', text: t('list.hide') });
+  hide.addEventListener('click', () => {
+    opened.splice(opened.indexOf(answer), 1);
+    renderList();
+  });
   if (failed) {
-    item.append(el('p', { class: 'notice notice-warn', text: t('list.openFailed') }));
+    item.append(el('p', { class: 'notice notice-warn', text: t('list.openFailed') }), el('div', { class: 'item-actions' }, [hide]));
     return item;
   }
   const copy = el('button', { type: 'button', class: 'btn', 'data-i18n': 'copy', text: t('copy') });
@@ -389,6 +396,7 @@ function renderOpened({ entry, text, failed }) {
   item.append(
     el('div', { class: 'drop drop-secret' }, [el('output', { class: 'mono', text }), copy]),
     el('p', { class: 'hint', text: t('list.opened') }),
+    el('div', { class: 'item-actions' }, [hide]),
   );
   return item;
 }

@@ -104,7 +104,8 @@ export const texts = {
     'list.copyLink': 'Link kopieren',
     'list.cancel': 'Zurückziehen',
     'list.remove': 'Entfernen',
-    'list.opened': 'Der Server hat die Antwort gelöscht. Kopier sie jetzt, nach dem Schließen der Seite ist sie weg.',
+    'list.hide': 'Ausblenden',
+    'list.opened': 'Der Server hat die Antwort gelöscht. Kopier sie jetzt: Nach „Ausblenden“ oder dem Schließen der Seite ist sie weg.',
     'list.openFailed': 'Die Antwort lässt sich mit dem Schlüssel aus diesem Browser nicht öffnen. Bitte um eine neue Antwort auf eine neue Anfrage.',
 
     'reveal.title': 'Jemand hat dir ein Geheimnis geschickt',
@@ -276,7 +277,8 @@ export const texts = {
     'list.copyLink': 'Copy link',
     'list.cancel': 'Withdraw',
     'list.remove': 'Remove',
-    'list.opened': 'The server has deleted the answer. Copy it now, it is gone once you close this page.',
+    'list.hide': 'Hide',
+    'list.opened': 'The server has deleted the answer. Copy it now: it is gone once you hide it or close this page.',
     'list.openFailed': 'The key in this browser cannot open the answer. Ask for a new answer to a new request.',
 
     'reveal.title': 'Someone sent you a secret',
