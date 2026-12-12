@@ -299,7 +299,7 @@ form .notice { margin: 8px 0 12px; }
 /* -------------------------------------------- journey, trust, tips (home) */
 
 .journey { margin-top: 64px; }
-.journey h2 { margin-bottom: 20px; }
+.journey h2, .trust h2, .more h2 { margin-bottom: 20px; }
 
 /* Animated drawing: one 14-second loop in four phases.
    scripts/build-docs.mjs copies the rules between the docs-svg markers into docs/flow-*.svg. */
@@ -383,6 +383,37 @@ form .notice { margin: 8px 0 12px; }
 @keyframes gd-n4 { 0%, 58% { fill: var(--surface); } 60%, 95% { fill: var(--accent-soft); } 98%, 100% { fill: var(--surface); } }
 
 /* docs-svg:end */
+
+/* What to rely on, and where to read more. */
+
+.trust h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 650; }
+.trust p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.trust svg { color: var(--accent); flex: none; }
+.trust { margin-top: 56px; }
+.stations { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); }
+.stations li { padding: 0 20px; border-left: 1.5px dashed var(--line-strong); }
+.stations li:first-child { padding-left: 0; border-left: 0; }
+.stations li:last-child { padding-right: 0; }
+.stations svg { display: block; margin-bottom: 12px; }
+@media (min-width: 561px) {
+  .trust .stations { grid-template-columns: repeat(2, 1fr); row-gap: 32px; }
+  .trust .stations li:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .trust .stations li:nth-child(even) { padding-right: 0; }
+}
+
+.more { margin-top: 56px; }
+.more ul { list-style: none; margin: 0; padding: 0; }
+.more li { border-top: 1px solid var(--line); }
+.more li:last-child { border-bottom: 1px solid var(--line); }
+.more a { display: flex; align-items: center; min-height: 48px; text-decoration: none; font-weight: 600; }
+.more a::after { content: "→"; margin-left: auto; padding-left: 12px; }
+
+@media (max-width: 560px) {
+  .stations { grid-template-columns: 1fr; }
+  .stations li { display: grid; grid-template-columns: 48px 1fr; column-gap: 16px; padding: 16px 0; border-left: 0; border-top: 1.5px dashed var(--line-strong); }
+  .stations li:first-child { padding-top: 0; border-top: 0; }
+  .stations svg { grid-row: span 2; margin: 0; }
+}
 
 /* Links that stand alone get a touch target of 44 px. */
 .foot a { display: inline-block; padding: 11px 0; }

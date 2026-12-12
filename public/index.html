@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="light dark">
 <title>ghostdrop: hand over secrets once</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/ghostdrop.css?v=23">
-<script src="js/boot.js?v=23"></script>
+<link rel="stylesheet" href="css/ghostdrop.css?v=24">
+<script src="js/boot.js?v=24"></script>
 </head>
 <body>
 <div class="page">
@@ -26,9 +26,6 @@
     <span class="brand-name">ghostdrop</span>
   </a>
   <!-- site:nav -->
-  <nav class="nav" aria-label="ghostdrop">
-    <a href="https://ghostdrop.de/" rel="noopener">ghostdrop.de</a>
-  </nav>
   <!-- /site:nav -->
   <div class="tools">
     <!-- site:tools -->
@@ -223,7 +220,52 @@
     </div>
   </section>
 
-  <!-- site:home -->
+  <section class="trust" aria-labelledby="trust-title">
+    <h2 id="trust-title" data-i18n="trust.title"></h2>
+    <ul class="stations">
+      <li>
+        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="22" width="15" height="13" rx="2.5"/><path d="M6.5 22v-4a4 4 0 0 1 8 0v4"/>
+          <rect x="30" y="22" width="15" height="13" rx="2.5"/><path d="M33.5 22v-4a4 4 0 0 1 8 0v4"/>
+          <path d="M19 28.5h10" stroke-dasharray="2 3.3"/>
+        </svg>
+        <h3 data-i18n="trust.1.title"></h3>
+        <p data-i18n="trust.1.text"></p>
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 44V22a16 16 0 0 1 32 0v22l-5.4-4.6-5.3 4.6-5.3-4.6-5.3 4.6-5.3-4.6z" stroke-dasharray="4 3.5"/>
+          <path d="M19 22h.01M29 22h.01" stroke-width="3.5"/>
+        </svg>
+        <h3 data-i18n="trust.2.title"></h3>
+        <p data-i18n="trust.2.text"></p>
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 14 6 24l11 10M31 14l11 10-11 10M27 9l-6 30"/>
+        </svg>
+        <h3 data-i18n="trust.3.title"></h3>
+        <p><span data-i18n="trust.3.text"></span> <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="trust.3.link"></a></p>
+      </li>
+      <li>
+        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cx="24" cy="24" rx="20" ry="8"/><ellipse cx="24" cy="24" rx="20" ry="8" transform="rotate(60 24 24)"/><ellipse cx="24" cy="24" rx="20" ry="8" transform="rotate(120 24 24)"/>
+          <path d="M24 24h.01" stroke-width="5"/>
+        </svg>
+        <h3 data-i18n="trust.4.title"></h3>
+        <p data-i18n="trust.4.text"></p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="more" aria-labelledby="more-title">
+    <h2 id="more-title" data-i18n="more.title"></h2>
+    <ul>
+      <li><a href="https://ghostdrop.de/docs/" rel="noopener" data-i18n="more.docs"></a></li>
+      <li><a href="https://ghostdrop.de/docs/faq/" rel="noopener" data-i18n="more.faq"></a></li>
+      <li><a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="more.source"></a></li>
+    </ul>
+  </section>
 </section>
 
 <!-- Recipient of a one-time link -->
@@ -337,6 +379,6 @@
 
 </div>
 <script src="config.js?v=2"></script>
-<script type="module" src="js/app.js?v=23"></script>
+<script type="module" src="js/app.js?v=24"></script>
 </body>
 </html>
