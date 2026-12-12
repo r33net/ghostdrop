@@ -4,7 +4,7 @@
 
 **EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers.
 
-Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.2.1 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
+Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.3.0 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
 
 ---
 
