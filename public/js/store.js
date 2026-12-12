@@ -1,8 +1,8 @@
 // Small lists kept in this browser:
 //   requests  open requests. The private key of a request never leaves this
 //             storage; without it nobody can open the answer.
-//   sent      secrets sent from here, with the token for the read receipt.
-//             Neither the secret nor its key is stored.
+//   sent      secrets sent from here, with the token for the read receipt and
+//             an optional note. Neither the secret nor its key is stored.
 
 const PREFIX = 'ghostdrop-';
 

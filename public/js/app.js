@@ -1,5 +1,6 @@
 // ghostdrop user interface. Three views, chosen by the URL fragment:
-//   (none)            send a secret or create a request
+//   (none)            send a secret, create a request or see their status
+//                     (#send, #request and #status pick the tab)
 //   #s/<id>/<key>     recipient of a one-time link
 //   #r/<id>/<fp>      sender answering a request
 
@@ -7,7 +8,7 @@ import * as gd from './crypto.js';
 import { api, ApiError } from './api.js';
 import * as store from './store.js';
 import { initSite } from './site.js';
-import { t, formatDuration, formatDate, formatNumber } from './i18n.js';
+import { t, plural, formatDuration, formatDate, formatNumber } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -133,12 +134,32 @@ function renderTtlSelects() {
 
 function selectTab(name) {
   activeTab = name;
-  for (const tab of ['send', 'request']) {
+  for (const tab of ['send', 'request', 'status']) {
     $(`tab-${tab}`).setAttribute('aria-selected', String(tab === name));
     $(`panel-${tab}`).hidden = tab !== name;
   }
-  if (name === 'request') refreshStatuses();
-  else refreshSent();
+  if (name === 'status') {
+    refreshSent();
+    refreshStatuses();
+  }
+}
+
+/** Shows the status tab, for example from the link under a fresh result. */
+function gotoStatus() {
+  selectTab('status');
+  $('tab-status').focus({ preventScroll: true });
+  $('tab-status').scrollIntoView({ block: 'nearest' });
+}
+
+/** "Nothing here yet" while both lists are empty; the count of answers waiting on the tab. */
+function renderStatusTab() {
+  const empty = sentEntries().length === 0 && store.requests.all().length === 0 && opened.length === 0;
+  $('status-empty').hidden = !empty;
+  const now = Math.floor(Date.now() / 1000);
+  const waiting = store.requests.all().filter((entry) => entry.expires >= now && statuses.get(entry.id) === 'answered').length;
+  $('status-count').textContent = String(waiting);
+  $('status-count').hidden = waiting === 0;
+  $('status-count').setAttribute('aria-label', plural('status.answers', waiting));
 }
 
 function passwordMode() {
@@ -195,8 +216,10 @@ function renderSentEntry(entry) {
     type: 'button', class: quiet ? 'btn btn-quiet' : 'btn', 'data-i18n': key, text: t(key),
   });
   const actions = el('div', { class: 'item-actions' });
+  const sentOn = t('sent.item', { date: formatDate(entry.created) });
   const item = el('li', { class: `item item-${info.status}` }, [
-    el('p', { class: 'item-title', text: t('sent.item', { date: formatDate(entry.created) }) }),
+    el('p', { class: 'item-title', text: entry.label || sentOn }),
+    ...(entry.label ? [el('p', { class: 'item-meta', text: sentOn })] : []),
     el('p', { class: 'item-status', text }),
     actions,
   ]);
@@ -249,6 +272,7 @@ function renderSent() {
   const entries = sentEntries();
   $('sent-list-wrap').hidden = entries.length === 0;
   $('sent-list').replaceChildren(...entries.map(renderSentEntry));
+  renderStatusTab();
 }
 
 async function refreshSent() {
@@ -270,6 +294,7 @@ async function onSend(event) {
   const error = $('send-error');
   showMessage(error, '');
   const text = $('send-text').value;
+  const label = $('send-label').value.trim();
   const mode = passwordMode();
   const ttl = Number($('send-ttl').value);
   if (mode === 'own' && $('send-password').value === '') {
@@ -283,7 +308,7 @@ async function onSend(event) {
       const sealed = await gd.sealSecret(text, password);
       const receipt = gd.newReceipt();
       const { id, expires } = await api.createSecret(sealed.blob, ttl, receipt.tokenHash);
-      const entry = { id, expires, token: receipt.token, created: Math.floor(Date.now() / 1000) };
+      const entry = { id, expires, token: receipt.token, created: Math.floor(Date.now() / 1000), label };
       if (storageOk) store.sent.add(entry);
       else volatileSent.unshift(entry);
       sentStatuses.set(id, { status: 'waiting' });
@@ -294,6 +319,7 @@ async function onSend(event) {
     return;
   }
   $('send-text').value = '';
+  $('send-label').value = '';
   $('send-password').value = '';
   renderCount($('send-text'), $('send-count'));
   renderSendResult();
@@ -401,6 +427,7 @@ function renderList() {
   const entries = store.requests.all();
   $('request-list-wrap').hidden = entries.length === 0 && opened.length === 0;
   $('request-list').replaceChildren(...opened.map(renderOpened), ...entries.map(renderEntry));
+  renderStatusTab();
 }
 
 async function refreshStatuses() {
@@ -611,7 +638,7 @@ function route() {
     startAnswer(first, second);
   } else {
     showView('home');
-    selectTab(kind === 'request' ? 'request' : activeTab);
+    selectTab(['send', 'request', 'status'].includes(kind) ? kind : activeTab);
   }
 }
 
@@ -636,6 +663,8 @@ function init() {
 
   $('tab-send').addEventListener('click', () => selectTab('send'));
   $('tab-request').addEventListener('click', () => selectTab('request'));
+  $('tab-status').addEventListener('click', () => selectTab('status'));
+  for (const button of document.querySelectorAll('[data-goto-status]')) button.addEventListener('click', gotoStatus);
   $('send-form').addEventListener('submit', onSend);
   $('send-text').addEventListener('input', () => renderCount($('send-text'), $('send-count')));
   for (const radio of document.querySelectorAll('input[name="send-pw"]')) radio.addEventListener('change', renderPasswordMode);
@@ -670,6 +699,8 @@ function init() {
 
   window.addEventListener('hashchange', route);
   route();
+  // Once at the start, so that the status tab can show waiting answers.
+  if (activeTab !== 'status' && store.requests.all().length > 0) refreshStatuses();
 
   // Lifetimes come from the server; the defaults stay if it cannot be reached.
   api.info().then((info) => {
@@ -679,11 +710,12 @@ function init() {
     }
   }).catch(() => {});
 
-  // Look for answers and read receipts once a minute while the list is on screen.
+  // Once a minute: answers to open requests (for the count on the status
+  // tab), and read receipts while the status tab is open.
   setInterval(() => {
     if (document.hidden || $('view-home').hidden) return;
-    if (activeTab === 'request' && [...statuses.values()].includes('pending')) refreshStatuses();
-    if (activeTab === 'send' && [...sentStatuses.values()].some((info) => info.status === 'waiting')) refreshSent();
+    if ([...statuses.values()].includes('pending')) refreshStatuses();
+    if (activeTab === 'status' && [...sentStatuses.values()].some((info) => info.status === 'waiting')) refreshSent();
   }, 60000);
 }
 

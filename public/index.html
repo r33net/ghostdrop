@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="light dark">
 <title>ghostdrop: hand over secrets once</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/ghostdrop.css?v=24">
-<script src="js/boot.js?v=24"></script>
+<link rel="stylesheet" href="css/ghostdrop.css?v=25">
+<script src="js/boot.js?v=25"></script>
 </head>
 <body>
 <div class="page">
@@ -48,6 +48,7 @@
   <div class="tabs" role="tablist">
     <button type="button" role="tab" id="tab-send" aria-controls="panel-send" data-i18n="tab.send"></button>
     <button type="button" role="tab" id="tab-request" aria-controls="panel-request" data-i18n="tab.request"></button>
+    <button type="button" role="tab" id="tab-status" aria-controls="panel-status"><span data-i18n="tab.status"></span><span class="tab-count" id="status-count" hidden></span></button>
   </div>
 
   <div id="panel-send" role="tabpanel" aria-labelledby="tab-send">
@@ -55,6 +56,12 @@
       <label for="send-text" data-i18n="send.label"></label>
       <textarea id="send-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="send.placeholder" required></textarea>
       <p class="count" id="send-count" aria-live="polite"></p>
+
+      <div class="field">
+        <label for="send-label" data-i18n="send.noteLabel"></label>
+        <input id="send-label" type="text" maxlength="80" autocomplete="off">
+      </div>
+      <p class="hint" data-i18n="send.noteHint"></p>
 
       <fieldset class="choice">
         <legend data-i18n="send.pwLegend"></legend>
@@ -106,17 +113,12 @@
         <li id="send-done-none" data-i18n="send.doneNone" hidden></li>
         <li data-i18n="send.doneReceipt"></li>
       </ul>
-      <button type="button" class="btn" id="send-again" data-i18n="send.again"></button>
+      <div class="result-actions">
+        <button type="button" class="btn" id="send-again" data-i18n="send.again"></button>
+        <button type="button" class="btn btn-quiet" data-goto-status data-i18n="status.goto"></button>
+      </div>
     </div>
 
-    <section id="sent-list-wrap" class="list-wrap" hidden>
-      <div class="list-head">
-        <h2 data-i18n="sent.title"></h2>
-        <button type="button" class="btn btn-quiet" id="sent-refresh" data-i18n="list.refresh"></button>
-      </div>
-      <p class="hint" data-i18n="sent.hint"></p>
-      <ul id="sent-list" class="list"></ul>
-    </section>
   </div>
 
   <div id="panel-request" role="tabpanel" aria-labelledby="tab-request" hidden>
@@ -154,9 +156,24 @@
         <li data-i18n="request.done2"></li>
         <li><span data-i18n="request.done3"></span> <span class="mono fp" id="request-fp"></span></li>
       </ul>
-      <button type="button" class="btn" id="request-again" data-i18n="request.again"></button>
+      <div class="result-actions">
+        <button type="button" class="btn" id="request-again" data-i18n="request.again"></button>
+        <button type="button" class="btn btn-quiet" data-goto-status data-i18n="status.goto"></button>
+      </div>
     </div>
 
+  </div>
+
+  <div id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
+    <p class="hint" id="status-empty" data-i18n="status.empty"></p>
+    <section id="sent-list-wrap" class="list-wrap" hidden>
+      <div class="list-head">
+        <h2 data-i18n="sent.title"></h2>
+        <button type="button" class="btn btn-quiet" id="sent-refresh" data-i18n="list.refresh"></button>
+      </div>
+      <p class="hint" data-i18n="sent.hint"></p>
+      <ul id="sent-list" class="list"></ul>
+    </section>
     <section id="request-list-wrap" class="list-wrap" hidden>
       <div class="list-head">
         <h2 data-i18n="list.title"></h2>
@@ -379,6 +396,6 @@
 
 </div>
 <script src="config.js?v=2"></script>
-<script type="module" src="js/app.js?v=24"></script>
+<script type="module" src="js/app.js?v=25"></script>
 </body>
 </html>
