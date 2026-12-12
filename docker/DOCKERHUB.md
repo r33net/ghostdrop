@@ -51,10 +51,10 @@ can issue the certificate.
 | Tag | Meaning |
 |---|---|
 | `latest` | newest release |
-| `0.2` | newest release of the 0.2 line |
-| `0.2.1` | exactly this release |
+| `0.3` | newest release of the 0.3 line |
+| `0.3.0` | exactly this release |
 
-Pin a version for repeatable setups: `GHOSTDROP_IMAGE=r33net/ghostdrop:0.2.1`
+Pin a version for repeatable setups: `GHOSTDROP_IMAGE=r33net/ghostdrop:0.3.0`
 in `.env`.
 
 ## Settings
