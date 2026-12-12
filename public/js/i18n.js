@@ -2,14 +2,8 @@
 
 export const texts = {
   de: {
-    'nav.tool': 'Tool',
-    'nav.docs': 'Doku',
-    'nav.faq': 'FAQ',
-    'nav.source': 'GitHub',
-    'more.title': 'Mehr dazu',
-    'more.docs': 'Doku: Bedienung, Schutz und Grenzen',
-    'more.faq': 'FAQ: die häufigsten Fragen',
-    'more.source': 'Quelltext und Anleitung zum Selbstbetrieb auf GitHub',
+    'switch.lang': 'Sprache wechseln: Deutsch oder English',
+    'switch.theme': 'Zwischen hell und dunkel wechseln',
     lead: 'Übergib ein Passwort oder einen Schlüssel so, dass er nach dem Lesen vom Server verschwindet.',
     'tab.send': 'Senden',
     'tab.request': 'Anfordern',
@@ -136,16 +130,6 @@ export const texts = {
     'flow.3': 'Den Link mit dem Schlüssel gibst du selbst weiter.',
     'flow.4': 'Der Empfänger entschlüsselt, der Server löscht.',
 
-    'trust.title': 'Worauf du dich verlassen kannst',
-    'trust.1.title': 'Ende-zu-Ende verschlüsselt',
-    'trust.1.text': 'Nur die Browser von Absender und Empfänger ver- und entschlüsseln. Der Server sieht das Geheimnis zu keinem Zeitpunkt im Klartext.',
-    'trust.2.title': 'Zerstört sich selbst',
-    'trust.2.text': 'Mit dem ersten Abruf löscht der Server seine Kopie. Ruft niemand das Geheimnis ab, verfällt es nach der gewählten Zeit.',
-    'trust.3.title': 'Offener Quelltext',
-    'trust.3.text': 'Der gesamte Code liegt öffentlich auf GitHub. Du kannst prüfen, was er tut, oder ghostdrop selbst betreiben.',
-    'trust.3.link': 'Quelltext ansehen',
-    'trust.4.title': 'Bereit für Quantencomputer',
-    'trust.4.text': 'Beim Anfordern schützt X-Wing (ML-KEM-768 und X25519) die Übergabe. Das hält auch gegen Angreifer, die heute mitschneiden und später einen Quantencomputer haben.',
 
 
 
@@ -170,14 +154,8 @@ export const texts = {
   },
 
   en: {
-    'nav.tool': 'Tool',
-    'nav.docs': 'Docs',
-    'nav.faq': 'FAQ',
-    'nav.source': 'GitHub',
-    'more.title': 'More',
-    'more.docs': 'Docs: how to use it, what it protects, where the limits are',
-    'more.faq': 'FAQ: the most common questions',
-    'more.source': 'Source code and self-hosting guide on GitHub',
+    'switch.lang': 'Switch language: Deutsch or English',
+    'switch.theme': 'Switch between light and dark',
     lead: 'Hand over a password or a key so that it is gone from the server once it has been read.',
     'tab.send': 'Send',
     'tab.request': 'Request',
@@ -304,16 +282,6 @@ export const texts = {
     'flow.3': 'You pass on the link with the key yourself.',
     'flow.4': 'The recipient decrypts, the server deletes.',
 
-    'trust.title': 'What you can rely on',
-    'trust.1.title': 'End-to-end encrypted',
-    'trust.1.text': 'Only the browsers of sender and recipient encrypt and decrypt. The server does not see the secret in plain text at any point.',
-    'trust.2.title': 'Destroys itself',
-    'trust.2.text': 'With the first fetch the server deletes its copy. If nobody fetches the secret, it expires after the chosen time.',
-    'trust.3.title': 'Open source',
-    'trust.3.text': 'All of the code is public on GitHub. You can check what it does, or run ghostdrop yourself.',
-    'trust.3.link': 'View the source',
-    'trust.4.title': 'Ready for quantum computers',
-    'trust.4.text': 'In request mode X-Wing (ML-KEM-768 and X25519) protects the handover. That also holds against attackers who record today and own a quantum computer later.',
 
 
 
@@ -337,6 +305,12 @@ export const texts = {
     expires: 'Valid until {date}',
   },
 };
+
+// An installation can add or replace texts: a classic script loaded before
+// the page's module sets GHOSTDROP_TEXTS = { de: {…}, en: {…} }.
+for (const [code, extra] of Object.entries(globalThis.GHOSTDROP_TEXTS || {})) {
+  if (texts[code] && extra && typeof extra === 'object') Object.assign(texts[code], extra);
+}
 
 const STORAGE_KEY = 'ghostdrop-lang';
 let lang = 'en';

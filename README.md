@@ -4,13 +4,36 @@
 
 **EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers.
 
-Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.1.0 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
+Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.2.0 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
 
 ---
 
 ## Deutsch
 
 <img src="docs/flow-de.svg" alt="Animierte Zeichnung: Der Browser des Absenders verschlüsselt, der Server speichert nur verschlüsselten Text, der Link mit dem Schlüssel geht direkt an den Empfänger, dessen Browser entschlüsselt, und der Server löscht seine Kopie" width="620">
+
+### Schnellstart
+
+- **Benutzen:** [ghostdrop.de](https://ghostdrop.de) öffnen, Geheimnis eingeben, Link weitergeben.
+- **Selbst betreiben, zum Ausprobieren:**
+  ```sh
+  docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \
+    -v ghostdrop-data:/var/lib/ghostdrop r33net/ghostdrop
+  ```
+  Danach `http://localhost:8080` öffnen. Für den Betrieb mit HTTPS siehe
+  [Installation mit Docker](#installation-mit-docker).
+- **Aus dem Terminal:**
+  ```sh
+  npm install -g ghostdrop-cli
+  echo -n "hunter2" | ghostdrop send
+  ```
+
+Inhalt: [Wovor ghostdrop schützt](#wovor-ghostdrop-schützt) ·
+[So funktioniert es](#so-funktioniert-es) ·
+Installation mit [Docker](#installation-mit-docker), [PHP](#installation-mit-php), [Cloudflare](#installation-bei-cloudflare) ·
+[Kommandozeile](#kommandozeile) ·
+[Schutz vor Missbrauch](#schutz-vor-missbrauch) ·
+[Entwicklung](#entwicklung) · [API](#api) · [Lizenz](#lizenz)
 
 ghostdrop hat zwei Modi:
 
@@ -114,12 +137,50 @@ Er schreibt keine Logs. Für die Lesebestätigung hält er den Zeitpunkt des
 Abrufs fest, sonst nichts über den Abrufenden. IP-Adressen hält er nur als Hash mit Server-Schlüssel
 fest, der stündlich wechselt, und nur für das Rate-Limit.
 
+### Installation mit Docker
+
+Das Image [`r33net/ghostdrop`](https://hub.docker.com/r/r33net/ghostdrop)
+liegt auf Docker Hub und als `ghcr.io/r33net/ghostdrop` bei GitHub (amd64 und
+arm64, 30 bis 45 MB, Alpine, Apache und PHP). Zum Ausprobieren auf dem eigenen
+Rechner:
+
+```sh
+docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \
+  -v ghostdrop-data:/var/lib/ghostdrop r33net/ghostdrop
+# http://localhost:8080
+```
+
+Für den Betrieb übernimmt ein Reverse Proxy davor HTTPS. Drei Compose-Dateien
+liegen bei:
+
+| Datei | Für |
+|---|---|
+| `docker/compose.traefik.yml` | Server mit freien Ports 80/443, Traefik holt das Let's-Encrypt-Zertifikat |
+| `docker/compose.nginx.yml` | dasselbe mit nginx-proxy und acme-companion |
+| `docker/compose.proxy.yml` | hinter einem vorhandenen Proxy (nginx, NPM, Caddy, Cloudflare Tunnel), lauscht auf 127.0.0.1:8080 |
+
+```sh
+mkdir ghostdrop && cd ghostdrop
+curl -fsSLO https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/compose.traefik.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/.env.example
+nano .env                                  # GHOSTDROP_DOMAIN und ACME_EMAIL setzen
+docker compose -f compose.traefik.yml up -d
+```
+
+Schritt-für-Schritt-Anleitung, alle Einstellungen und Fehlersuche:
+[`docker/README.md`](docker/README.md).
+
 ### Installation mit PHP
 
 Voraussetzungen: PHP 8.1 oder neuer mit Schreibrecht auf einen Ordner, HTTPS.
 WebCrypto arbeitet nur auf HTTPS-Seiten (und auf `localhost`).
 
 **Alles auf einem Host**
+
+Am schnellsten geht es mit dem Download: Lade `ghostdrop-<Version>.zip` vom
+[neuesten Release](https://github.com/r33net/ghostdrop/releases/latest), entpack es und lade den Inhalt des Ordners in dein
+Web-Verzeichnis. Seite und `api/` liegen darin schon richtig, weiter mit
+Schritt 3. Aus einem Klon des Repos:
 
 1. Kopier den Inhalt von `public/` in den Ordner, der ghostdrop ausliefern soll.
 2. Kopier den Ordner `api/` in denselben Ordner, sodass die API unter `…/api/`
@@ -211,7 +272,7 @@ Dasselbe aus dem Terminal und aus Skripten, mit derselben Krypto-Datei wie die
 Seite. Braucht Node.js 20 oder neuer und lädt keine weiteren Pakete nach.
 
 ```sh
-npm link                                   # macht den Befehl "ghostdrop" verfügbar
+npm install -g ghostdrop-cli               # macht den Befehl "ghostdrop" verfügbar
 echo -n "hunter2" | ghostdrop send         # Link und Passwort ausgeben
 ghostdrop open 'https://ghostdrop.de/#s/…' # abrufen und entschlüsseln
 ghostdrop request --note "PSK Partner X"   # Anfrage-Link erzeugen
@@ -223,26 +284,8 @@ verdeckten Eingabe, nie als Argument. `--notify` postet den Link (nie das
 Passwort) an den Webhook in `GHOSTDROP_WEBHOOK`, zum Beispiel für Slack.
 `GHOSTDROP_SERVER` oder `--server` wählt eine eigene Instanz. Alle Befehle und
 Optionen: `ghostdrop --help` und die
-[Doku zur Kommandozeile](https://ghostdrop.de/docs/cli/).
-
-### Docker
-
-Ein kleines Image (30 bis 45 MB je nach Architektur, Alpine, Apache und PHP), HTTPS übernimmt ein
-Reverse Proxy davor. Drei Compose-Dateien liegen bei:
-
-| Datei | Für |
-|---|---|
-| `docker/compose.traefik.yml` | Server mit freien Ports 80/443, Traefik holt das Let's-Encrypt-Zertifikat |
-| `docker/compose.nginx.yml` | dasselbe mit nginx-proxy und acme-companion |
-| `docker/compose.proxy.yml` | hinter einem vorhandenen Proxy (nginx, NPM, Caddy, Cloudflare Tunnel), lauscht auf 127.0.0.1:8080 |
-
-```sh
-cp docker/.env.example docker/.env         # GHOSTDROP_DOMAIN und ACME_EMAIL setzen
-docker compose -f docker/compose.traefik.yml --env-file docker/.env up -d --build
-```
-
-Schritt-für-Schritt-Anleitung, alle Einstellungen und Fehlersuche:
-[`docker/README.md`](docker/README.md).
+[Doku zur Kommandozeile](https://ghostdrop.de/docs/cli/). Ohne Installation
+geht es mit `npx ghostdrop-cli send`, aus einem Klon des Repos mit `npm link`.
 
 ### Schutz vor Missbrauch
 
@@ -277,19 +320,27 @@ public/js/crypto.js   gesamte Ver- und Entschlüsselung
 public/js/vendor/     gebündelte noble-Bibliotheken
 api/                  PHP-Backend: index.php (Routen), lib.php (Speicher, Limits)
 worker/               Cloudflare-Backend: src/index.js, migrations/, wrangler.example.jsonc
+cli/                  Kommandozeile, als ghostdrop-cli auf npm
+docker/               Dockerfile, drei Compose-Dateien, Anleitung
 docs/                 API-Referenz, animierte Zeichnung
 tests/                node --test
 scripts/              Vendor-Build, Zeichnung fürs README, Router für den lokalen Testserver
 ```
 
-Docker-Image und Download enthalten nur `public/` und `api/`. Doku und FAQ
-stehen auf [ghostdrop.de](https://ghostdrop.de/docs/) und gehören nicht zu
-diesem Repo.
+Docker-Image und Download enthalten nur `public/` und `api/`. Die Doku steht
+auf [ghostdrop.de](https://ghostdrop.de/docs/) und gehört nicht zu diesem
+Repo.
+
+Eigene oder geänderte Texte der Oberfläche: Ein klassisches Skript, das vor
+`js/app.js` lädt, setzt `GHOSTDROP_TEXTS = { de: {…}, en: {…} }`. Die Schlüssel
+stehen in `public/js/i18n.js`.
 
 GitHub Actions (`.github/workflows/`) führt bei jedem Push die Tests aus, baut
 das Image und prüft es mit Trivy. Ein Tag wie `v0.1.0`, passend zur Version in
 `package.json`, veröffentlicht das Image für amd64 und arm64 auf Docker Hub und
-GHCR und hängt den Download für PHP-Hosts an das GitHub-Release. Mit dem
+GHCR, die Kommandozeile als `ghostdrop-cli` auf npm (ohne Token, über Trusted
+Publishing) und
+hängt den Download für PHP-Hosts an das GitHub-Release. Mit dem
 Repository-Secret `SLACK_WEBHOOK_URL` meldet `notify.yml` Pushes, Pull Requests,
 Releases und fehlgeschlagene Läufe an Slack.
 
@@ -331,6 +382,29 @@ Autor über einen Link in der Fußzeile.
 ## English
 
 <img src="docs/flow-en.svg" alt="Animated drawing: the sender's browser encrypts, the server stores only encrypted text, the link with the key goes directly to the recipient, whose browser decrypts, and the server deletes its copy" width="620">
+
+### Quick start
+
+- **Use it:** open [ghostdrop.de](https://ghostdrop.de), enter the secret, pass on the link.
+- **Run it yourself, to try it:**
+  ```sh
+  docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \
+    -v ghostdrop-data:/var/lib/ghostdrop r33net/ghostdrop
+  ```
+  Then open `http://localhost:8080`. For production with HTTPS see
+  [Install with Docker](#install-with-docker).
+- **From the terminal:**
+  ```sh
+  npm install -g ghostdrop-cli
+  echo -n "hunter2" | ghostdrop send
+  ```
+
+Contents: [What ghostdrop protects against](#what-ghostdrop-protects-against) ·
+[How it works](#how-it-works) ·
+install with [Docker](#install-with-docker), [PHP](#install-with-php), [Cloudflare](#install-on-cloudflare) ·
+[Command line](#command-line) ·
+[Abuse protection](#abuse-protection) ·
+[Development](#development) · [API](#api-1) · [License](#license)
 
 ghostdrop has two modes:
 
@@ -429,12 +503,49 @@ keeps the time of the fetch and nothing else about who fetched. It writes no log
 keeps IP addresses only as a keyed hash that changes every hour, for the rate
 limit.
 
+### Install with Docker
+
+The image [`r33net/ghostdrop`](https://hub.docker.com/r/r33net/ghostdrop) is
+on Docker Hub and as `ghcr.io/r33net/ghostdrop` on GitHub (amd64 and arm64,
+30 to 45 MB, Alpine, Apache and PHP). To try it on your own machine:
+
+```sh
+docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \
+  -v ghostdrop-data:/var/lib/ghostdrop r33net/ghostdrop
+# http://localhost:8080
+```
+
+In production a reverse proxy in front handles HTTPS. Three compose files
+come with it:
+
+| File | For |
+|---|---|
+| `docker/compose.traefik.yml` | a server with ports 80/443 free, Traefik fetches the Let's Encrypt certificate |
+| `docker/compose.nginx.yml` | the same with nginx-proxy and acme-companion |
+| `docker/compose.proxy.yml` | behind a proxy you already run (nginx, NPM, Caddy, Cloudflare Tunnel), listens on 127.0.0.1:8080 |
+
+```sh
+mkdir ghostdrop && cd ghostdrop
+curl -fsSLO https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/compose.traefik.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/r33net/ghostdrop/main/docker/.env.example
+nano .env                                  # set GHOSTDROP_DOMAIN and ACME_EMAIL
+docker compose -f compose.traefik.yml up -d
+```
+
+Step-by-step guide, all settings and troubleshooting:
+[`docker/README.md`](docker/README.md).
+
 ### Install with PHP
 
 Requirements: PHP 8.1 or newer with write access to one folder, HTTPS.
 WebCrypto only works on HTTPS pages (and on `localhost`).
 
 **Everything on one host**
+
+The download is the quickest way: get `ghostdrop-<version>.zip` from the
+[latest release](https://github.com/r33net/ghostdrop/releases/latest), unpack it and upload the contents of the folder to
+your web directory. Page and `api/` are already in place there; continue with
+step 3. From a clone of the repository:
 
 1. Copy the contents of `public/` into the folder that should serve ghostdrop.
 2. Copy the folder `api/` into that same folder, so that the API answers at
@@ -525,7 +636,7 @@ The same from the terminal and from scripts, using the same crypto file as the
 page. Needs Node.js 20 or newer and downloads no further packages.
 
 ```sh
-npm link                                   # makes the command "ghostdrop" available
+npm install -g ghostdrop-cli               # makes the command "ghostdrop" available
 echo -n "hunter2" | ghostdrop send         # prints link and password
 ghostdrop open 'https://ghostdrop.de/#s/…' # fetch and decrypt
 ghostdrop request --note "PSK partner X"   # create a request link
@@ -537,26 +648,8 @@ never as an argument. `--notify` posts the link (never the password) to the
 webhook in `GHOSTDROP_WEBHOOK`, for example for Slack. `GHOSTDROP_SERVER` or
 `--server` picks your own instance. All commands and options:
 `ghostdrop --help` and the
-[command line docs](https://ghostdrop.de/docs/cli/).
-
-### Docker
-
-A small image (30 to 45 MB depending on the architecture, Alpine, Apache and PHP); a reverse proxy in front
-handles HTTPS. Three compose files come with it:
-
-| File | For |
-|---|---|
-| `docker/compose.traefik.yml` | a server with ports 80/443 free, Traefik fetches the Let's Encrypt certificate |
-| `docker/compose.nginx.yml` | the same with nginx-proxy and acme-companion |
-| `docker/compose.proxy.yml` | behind a proxy you already run (nginx, NPM, Caddy, Cloudflare Tunnel), listens on 127.0.0.1:8080 |
-
-```sh
-cp docker/.env.example docker/.env         # set GHOSTDROP_DOMAIN and ACME_EMAIL
-docker compose -f docker/compose.traefik.yml --env-file docker/.env up -d --build
-```
-
-Step-by-step guide, all settings and troubleshooting:
-[`docker/README.md`](docker/README.md).
+[command line docs](https://ghostdrop.de/docs/cli/). Without installing it:
+`npx ghostdrop-cli send`; from a clone of the repository: `npm link`.
 
 ### Abuse protection
 
@@ -590,18 +683,25 @@ public/js/vendor/     bundled noble libraries
 docs/              API reference, animated drawing (npm run build:docs)
 api/               PHP backend: index.php (routes), lib.php (storage, limits)
 worker/            Cloudflare backend: src/index.js, migrations/, wrangler.example.jsonc
+cli/               command line, on npm as ghostdrop-cli
+docker/            Dockerfile, three compose files, instructions
 tests/             node --test
 scripts/           vendor build, drawing for the README, router for the local dev server
 ```
 
-The Docker image and the download hold only `public/` and `api/`.
-Documentation and FAQ live on [ghostdrop.de](https://ghostdrop.de/docs/) and
-are not part of this repository.
+The Docker image and the download hold only `public/` and `api/`. The
+documentation lives on [ghostdrop.de](https://ghostdrop.de/docs/) and is not
+part of this repository.
+
+Your own or changed interface texts: a classic script loaded before
+`js/app.js` sets `GHOSTDROP_TEXTS = { de: {…}, en: {…} }`. The keys are in
+`public/js/i18n.js`.
 
 GitHub Actions (`.github/workflows/`) runs the tests on every push, builds the
 image and scans it with Trivy. A tag like `v0.1.0` that matches the version in
-`package.json` publishes the image for amd64 and arm64 to Docker Hub and GHCR
-and attaches the download for PHP hosts to the GitHub release. With the
+`package.json` publishes the image for amd64 and arm64 to Docker Hub and GHCR, the
+command line as `ghostdrop-cli` to npm (no token, through trusted publishing), and attaches the
+download for PHP hosts to the GitHub release. With the
 repository secret `SLACK_WEBHOOK_URL`, `notify.yml` reports pushes, pull
 requests, releases and failed runs to Slack.
 

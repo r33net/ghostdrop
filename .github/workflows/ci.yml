@@ -32,6 +32,17 @@ jobs:
           php -v
           for file in api/*.php docker/config.php scripts/dev-router.php; do php -l "$file"; done
       - run: npm test
+      - name: Command line package installs and runs
+        run: |
+          npm pack --silent
+          mkdir /tmp/cli && cd /tmp/cli
+          npm install --silent "$GITHUB_WORKSPACE"/ghostdrop-cli-*.tgz
+          test "$(npx ghostdrop --version)" = "$(node -p "require('$GITHUB_WORKSPACE/package.json').version")"
+      - name: Compose files are valid
+        env:
+          GHOSTDROP_DOMAIN: ghostdrop.example.org
+          ACME_EMAIL: admin@example.org
+        run: for file in docker/compose.*.yml; do docker compose -f "$file" config -q; done
 
   image:
     name: Image build and scan

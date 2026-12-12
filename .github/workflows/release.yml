@@ -1,7 +1,11 @@
 # A tag like v0.1.0 publishes the image for amd64 and arm64 to Docker Hub and
-# GHCR and attaches the download for PHP hosts to a GitHub release.
-# The registry token lives in the environment "release", which only tags
-# matching v* may use.
+# GHCR, the command line as ghostdrop-cli to npm, and attaches the download
+# for PHP hosts to a GitHub release.
+# The Docker Hub token lives in the environment "release", which only tags
+# matching v* may use. npm needs no token: the package ghostdrop-cli names this
+# workflow and environment as its trusted publisher (npmjs.com, package
+# settings), and npm accepts the job's OIDC identity. The first version of a
+# package has to be published by hand; until then the npm step is skipped.
 name: Release
 
 on:
@@ -26,6 +30,7 @@ jobs:
     permissions:
       contents: write
       packages: write
+      id-token: write # identity for npm trusted publishing
     env:
       TAG: ${{ github.ref_name }}
     steps:
@@ -64,6 +69,23 @@ jobs:
             --build-arg "CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --provenance=mode=max --sbom=true \
             --push "$@" .
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24 # trusted publishing needs npm 11.5.1 or later
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Publish the command line to npm
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! npm view ghostdrop-cli name >/dev/null 2>&1; then
+            echo "::warning::ghostdrop-cli is not on npm yet. Publish the first version by hand, then add this workflow as trusted publisher."
+            exit 0
+          fi
+          # Running the release again must not fail on a version that is out already.
+          if npm view "ghostdrop-cli@$VERSION" version >/dev/null 2>&1; then echo "ghostdrop-cli@$VERSION is published already"; exit 0; fi
+          case $VERSION in *[!0-9.]*) dist=next ;; *) dist=latest ;; esac
+          npm publish --access public --tag "$dist"
       - name: Download for PHP hosts
         env:
           VERSION: ${{ steps.version.outputs.version }}
