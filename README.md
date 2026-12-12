@@ -49,6 +49,12 @@ ghostdrop hat zwei Modi:
   X-Wing (ML-KEM-768 und X25519), öffnen kann sie nur der Browser, der die
   Anfrage erstellt hat.
 
+Unter **Status** siehst du alles, was du in diesem Browser gesendet oder
+angefordert hast: ob ein Link abgerufen wurde, ob eine Antwort zum Abholen
+bereitliegt, und du kannst ein ungelesenes Geheimnis zurückrufen. Eine
+Notiz für dich macht die Einträge erkennbar. Sie bleibt im Browser und geht
+nicht an den Server.
+
 Der Anfordern-Modus unterscheidet ghostdrop von den meisten Werkzeugen dieser
 Art: Die Übergabe bleibt auch dann vertraulich, wenn jemand den Verkehr heute
 mitschneidet und später einen Quantencomputer hat.
@@ -63,8 +69,8 @@ mit derselben API:
   und speichert in einer D1-Datenbank.
 
 <p>
-  <img src="docs/send-de.png" alt="Senden: Einmal-Link, erzeugtes Passwort und die Liste der gesendeten Geheimnisse" width="400" align="top">
-  <img src="docs/request-de.png" alt="Anfordern: Anfrage-Link mit Prüfcode und die geöffnete Antwort" width="400" align="top">
+  <img src="docs/send-de.png" alt="Senden: Einmal-Link und erzeugtes Passwort" width="400" align="top">
+  <img src="docs/request-de.png" alt="Status: gesendetes Geheimnis mit Notiz und die geöffnete Antwort auf eine Anfrage" width="400" align="top">
 </p>
 
 ### Wovor ghostdrop schützt
@@ -422,6 +428,11 @@ ghostdrop has two modes:
   pointless. The sender encrypts the answer with X-Wing (ML-KEM-768 plus
   X25519) and only the browser that created the request can open it.
 
+**Status** lists everything you sent or requested in this browser: whether a
+link has been fetched, whether an answer is waiting, and you can revoke a
+secret nobody has read yet. A note to yourself makes the entries easy to tell
+apart. It stays in the browser and never goes to the server.
+
 Request mode sets ghostdrop apart from most tools of this kind: the handover
 stays confidential even if someone records the traffic today and owns a
 quantum computer later.
@@ -435,8 +446,8 @@ interface. For the server you choose between two backends with the same API:
   your own and stores in a D1 database.
 
 <p>
-  <img src="docs/send-en.png" alt="Send: one-time link, generated password and the list of sent secrets" width="400" align="top">
-  <img src="docs/request-en.png" alt="Request: request link with check code and the opened answer" width="400" align="top">
+  <img src="docs/send-en.png" alt="Send: one-time link and generated password" width="400" align="top">
+  <img src="docs/request-en.png" alt="Status: sent secret with a note and the opened answer to a request" width="400" align="top">
 </p>
 
 ### What ghostdrop protects against

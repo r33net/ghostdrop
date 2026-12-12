@@ -198,6 +198,22 @@ p { margin: 0 0 16px; }
 }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+/* Answers waiting to be collected, on the status tab. */
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
 
 /* ----------------------------------------------------------------- forms */
 
@@ -285,12 +301,15 @@ form .notice { margin: 8px 0 12px; }
 
 /* ------------------------------------------------------------------ list */
 
-.list-wrap { margin-top: 48px; }
+.list-wrap { margin-top: 8px; }
+.list-wrap + .list-wrap { margin-top: 40px; }
+.result-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .list-head h2 { margin: 0; }
 .list { list-style: none; margin: 0; padding: 0; }
 .item { padding: 16px 0; border-top: 1px solid var(--line); }
 .item-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.item-meta { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
 .item-status { margin: 2px 0 10px; }
 .item-answered .item-status, .item-read .item-status { color: var(--ink); font-weight: 600; }
 .item-actions { display: flex; flex-wrap: wrap; gap: 8px; }
