@@ -338,7 +338,8 @@ stehen in `public/js/i18n.js`.
 GitHub Actions (`.github/workflows/`) führt bei jedem Push die Tests aus, baut
 das Image und prüft es mit Trivy. Ein Tag wie `v0.1.0`, passend zur Version in
 `package.json`, veröffentlicht das Image für amd64 und arm64 auf Docker Hub und
-GHCR, die Kommandozeile als `ghostdrop-cli` auf npm (Secret `NPM_TOKEN`) und
+GHCR, die Kommandozeile als `ghostdrop-cli` auf npm (ohne Token, über Trusted
+Publishing) und
 hängt den Download für PHP-Hosts an das GitHub-Release. Mit dem
 Repository-Secret `SLACK_WEBHOOK_URL` meldet `notify.yml` Pushes, Pull Requests,
 Releases und fehlgeschlagene Läufe an Slack.
@@ -699,7 +700,7 @@ Your own or changed interface texts: a classic script loaded before
 GitHub Actions (`.github/workflows/`) runs the tests on every push, builds the
 image and scans it with Trivy. A tag like `v0.1.0` that matches the version in
 `package.json` publishes the image for amd64 and arm64 to Docker Hub and GHCR, the
-command line as `ghostdrop-cli` to npm (secret `NPM_TOKEN`), and attaches the
+command line as `ghostdrop-cli` to npm (no token, through trusted publishing), and attaches the
 download for PHP hosts to the GitHub release. With the
 repository secret `SLACK_WEBHOOK_URL`, `notify.yml` reports pushes, pull
 requests, releases and failed runs to Slack.
