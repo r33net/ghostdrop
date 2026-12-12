@@ -110,7 +110,7 @@ Alle in `.env`, alle optional außer Domain und Mail bei Traefik/nginx.
 | `GHOSTDROP_RATE_WRITE` | `30` | schreibende Anfragen pro Client und Stunde, `0` = kein Limit |
 | `GHOSTDROP_RATE_READ` | `300` | lesende Anfragen pro Client und Stunde, `0` = kein Limit |
 | `GHOSTDROP_RECEIPT_DAYS` | `7` | so lange bleibt eine Lesebestätigung nach Ablauf abrufbar |
-| `GHOSTDROP_IMAGE` | `ghostdrop` | Name des gebauten Images |
+| `GHOSTDROP_IMAGE` | `r33net/ghostdrop:latest` | Image, das läuft (feste Version, GHCR oder eigener Bau) |
 
 Nach einer Änderung denselben `docker compose … up -d` noch einmal ausführen.
 
@@ -295,7 +295,7 @@ All in `.env`, all optional except domain and mail for Traefik/nginx.
 | `GHOSTDROP_RATE_WRITE` | `30` | write requests per client and hour, `0` = no limit |
 | `GHOSTDROP_RATE_READ` | `300` | read requests per client and hour, `0` = no limit |
 | `GHOSTDROP_RECEIPT_DAYS` | `7` | days a read receipt stays available after expiry |
-| `GHOSTDROP_IMAGE` | `ghostdrop` | name of the built image |
+| `GHOSTDROP_IMAGE` | `r33net/ghostdrop:latest` | image to run (fixed version, GHCR or your own build) |
 
 After a change, run the same `docker compose … up -d` again.
 
