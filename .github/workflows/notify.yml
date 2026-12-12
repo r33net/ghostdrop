@@ -8,10 +8,11 @@ on:
     branches: [main]
   release:
     types: [published]
-  # "_target" so that pull requests from Dependabot and from forks are
-  # reported too. Safe here: the job runs the script from main and never
-  # checks out or runs code from the pull request.
-  pull_request_target:
+  # GitHub blocks pull_request_target in public repositories, so this is the
+  # plain event. Pull requests from forks get no secrets and stay silent;
+  # Dependabot's are reported if SLACK_WEBHOOK_URL is also a Dependabot secret.
+  # The job runs the script from main and never code from the pull request.
+  pull_request:
     types: [opened]
   workflow_run:
     workflows: [CI, Release]
