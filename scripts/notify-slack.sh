@@ -18,7 +18,7 @@ case $EVENT in
         text=":pencil2: *$REPO* <$COMPARE_URL|Push auf main> von $ACTOR: $subject$more" ;;
     release)
         text=":package: *$REPO* <$RELEASE_URL|Release $(esc "$RELEASE_NAME")> veröffentlicht" ;;
-    pull_request_target)
+    pull_request)
         text=":inbox_tray: *$REPO* <$PR_URL|Pull Request #$PR_NUMBER> von $PR_AUTHOR: $(esc "$PR_TITLE")" ;;
     workflow_run)
         if [ "$RUN_CONCLUSION" = success ]; then icon=":white_check_mark:"; state="erfolgreich"; else icon=":x:"; state="fehlgeschlagen ($RUN_CONCLUSION)"; fi
