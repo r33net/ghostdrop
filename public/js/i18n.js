@@ -156,6 +156,7 @@ export const texts = {
 
     'foot.by': 'von',
     'foot.license': 'Open Source unter Apache-2.0',
+    'foot.support': 'Unterstützen',
     'foot.imprint': 'Impressum',
     'foot.privacy': 'Datenschutz',
 
@@ -334,6 +335,7 @@ export const texts = {
 
     'foot.by': 'by',
     'foot.license': 'open source under Apache-2.0',
+    'foot.support': 'Support',
     'foot.imprint': 'Legal notice',
     'foot.privacy': 'Privacy',
 

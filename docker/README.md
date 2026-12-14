@@ -139,7 +139,7 @@ Proxys ein.
   enthält keine Client-Adressen. Traefik schreibt von sich aus keins, bei nginx
   ist es abgeschaltet (`DISABLE_ACCESS_LOGS`). Bei einem eigenen Proxy schalte es
   für diesen Host selbst ab.
-- Links zu Impressum und Datenschutz stehen in `public/config.js` (`imprint`, `privacy`). Im Container bindest du dafür eine eigene Datei ein: `- ./config.js:/var/www/html/config.js:ro` unter `volumes` des Dienstes `ghostdrop`.
+- Links zu Unterstützen, Impressum und Datenschutz stehen in `public/config.js` (`support`, `imprint`, `privacy`). Im Container bindest du dafür eine eigene Datei ein: `- ./config.js:/var/www/html/config.js:ro` unter `volumes` des Dienstes `ghostdrop`.
 - Abgelaufene Einträge räumt die API nebenbei auf. Wer es pünktlich will, ruft
   per Cron auf: `docker compose -f compose.<variante>.yml exec ghostdrop php /var/www/html/api/cleanup.php`
 
@@ -321,7 +321,7 @@ claim any address. Where you can, set it to your proxy's address only.
 - ghostdrop writes **no access log**. The error log (`docker logs`) contains no
   client addresses. Traefik writes none by default, for nginx it is switched off
   (`DISABLE_ACCESS_LOGS`). With your own proxy, switch it off for this host.
-- Links to an imprint and a privacy notice live in `public/config.js` (`imprint`, `privacy`). In the container, mount a file of your own for that: `- ./config.js:/var/www/html/config.js:ro` under `volumes` of the `ghostdrop` service.
+- Links to a support page, an imprint and a privacy notice live in `public/config.js` (`support`, `imprint`, `privacy`). In the container, mount a file of your own for that: `- ./config.js:/var/www/html/config.js:ro` under `volumes` of the `ghostdrop` service.
 - The API removes expired entries along the way. To do it on time, call from
   cron: `docker compose -f compose.<variant>.yml exec ghostdrop php /var/www/html/api/cleanup.php`
 

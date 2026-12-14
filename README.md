@@ -223,8 +223,9 @@ Schritt 3. Aus einem Klon des Repos:
 | `receipt_days` | 7 | so viele Tage nach Ablauf eines Geheimnisses bleibt die Lesebestätigung abrufbar |
 | `ip_header` | `null` | `$_SERVER`-Schlüssel mit der Client-Adresse hinter einem Reverse Proxy |
 
-`public/config.js` kennt außerdem `imprint` und `privacy`: Links für die
-Fußzeile.
+`public/config.js` kennt außerdem `support`, `imprint` und `privacy`: Links
+für die Fußzeile. `support` zeigt „Unterstützen“, zum Beispiel mit deiner Seite
+bei Buy Me a Coffee. Bleibt ein Wert leer, fehlt der Link.
 
 **Header**
 
@@ -602,7 +603,9 @@ step 3. From a clone of the repository:
 | `receipt_days` | 7 | days after a secret's expiry during which the read receipt can still be asked for |
 | `ip_header` | `null` | `$_SERVER` key with the client address behind a reverse proxy |
 
-`public/config.js` also takes `imprint` and `privacy`: links for the footer.
+`public/config.js` also takes `support`, `imprint` and `privacy`: links for the
+footer. `support` shows “Support”, for example with your Buy Me a Coffee page.
+An empty value hides the link.
 
 **Headers**
 

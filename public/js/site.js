@@ -31,7 +31,7 @@ export function initSite(onLanguage = () => {}) {
   const config = globalThis.GHOSTDROP || {};
   initLang();
 
-  for (const [id, key] of [['foot-imprint', 'imprint'], ['foot-privacy', 'privacy']]) {
+  for (const [id, key] of [['foot-support', 'support'], ['foot-imprint', 'imprint'], ['foot-privacy', 'privacy']]) {
     const link = document.getElementById(id);
     if (link && config[key]) {
       link.href = config[key];
