@@ -21,7 +21,10 @@ const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8', { fatal: true });
 
 export const VERSION = 1;
-export const MAX_TEXT_BYTES = 10000;
+// Largest secret in bytes (UTF-8). The page and the CLI take the server's
+// value from the info call (max_text_bytes) via setMaxTextBytes.
+export const DEFAULT_MAX_TEXT_BYTES = 65536;
+export let MAX_TEXT_BYTES = DEFAULT_MAX_TEXT_BYTES;
 export const PBKDF2_ITERATIONS = 600000;
 
 const FLAG_PASSWORD = 1;
@@ -81,6 +84,22 @@ function equal(a, b) {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   return diff === 0;
+}
+
+export function setMaxTextBytes(bytes) {
+  if (Number.isInteger(bytes) && bytes > 0) MAX_TEXT_BYTES = bytes;
+}
+
+// Blob sizes in base64url characters for texts up to maxText bytes: secret
+// with password (largest header) and answer (with KEM ciphertext). The
+// servers use the same formula for their limits.
+export function blobLimits(maxText) {
+  const padded = Math.ceil((4 + maxText) / PAD_BLOCK) * PAD_BLOCK;
+  const chars = (bytes) => Math.ceil((bytes * 4) / 3);
+  return {
+    secret: chars(2 + SALT_LEN + IV_LEN + padded + 16),
+    answer: chars(2 + KEM_CIPHERTEXT_LEN + IV_LEN + padded + 16),
+  };
 }
 
 // Pads the text to a multiple of 256 bytes so the server cannot tell a

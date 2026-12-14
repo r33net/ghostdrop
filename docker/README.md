@@ -106,6 +106,7 @@ Alle in `.env`, alle optional außer Domain und Mail bei Traefik/nginx.
 | `GHOSTDROP_TRUSTED_PROXIES` | alle privaten Netze | Proxys, die die Client-Adresse mitteilen dürfen |
 | `GHOSTDROP_IP_HEADER` | `X-Forwarded-For` | Header mit der Client-Adresse |
 | `GHOSTDROP_TTL_OPTIONS` | `3600,86400,604800` | wählbare Gültigkeiten in Sekunden |
+| `GHOSTDROP_MAX_TEXT_BYTES` | `65536` | größtes Geheimnis in Bytes, bis etwa 700000 ohne Änderung am Image |
 | `GHOSTDROP_POW_BITS` | `16` | Proof of Work für schreibende Anfragen, `0` = aus |
 | `GHOSTDROP_RATE_WRITE` | `30` | schreibende Anfragen pro Client und Stunde, `0` = kein Limit |
 | `GHOSTDROP_RATE_READ` | `300` | lesende Anfragen pro Client und Stunde, `0` = kein Limit |
@@ -291,6 +292,7 @@ All in `.env`, all optional except domain and mail for Traefik/nginx.
 | `GHOSTDROP_TRUSTED_PROXIES` | all private networks | proxies allowed to pass the client address |
 | `GHOSTDROP_IP_HEADER` | `X-Forwarded-For` | header with the client address |
 | `GHOSTDROP_TTL_OPTIONS` | `3600,86400,604800` | validity choices in seconds |
+| `GHOSTDROP_MAX_TEXT_BYTES` | `65536` | largest secret in bytes, up to about 700000 without changing the image |
 | `GHOSTDROP_POW_BITS` | `16` | proof of work for write requests, `0` = off |
 | `GHOSTDROP_RATE_WRITE` | `30` | write requests per client and hour, `0` = no limit |
 | `GHOSTDROP_RATE_READ` | `300` | read requests per client and hour, `0` = no limit |

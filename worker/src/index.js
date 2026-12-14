@@ -7,8 +7,9 @@
 //
 // Settings come from variables in the Wrangler configuration:
 //   TTL_OPTIONS      lifetimes in seconds, comma separated   (3600,86400,604800)
-//   MAX_SECRET_BLOB  base64url characters                    (14000)
-//   MAX_ANSWER_BLOB  base64url characters                    (15600)
+//   MAX_TEXT_BYTES   largest secret in bytes                 (65536)
+//   MAX_SECRET_BLOB  base64url characters, only to override  (from MAX_TEXT_BYTES)
+//   MAX_ANSWER_BLOB  base64url characters, only to override  (from MAX_TEXT_BYTES)
 //   POW_BITS         proof of work, 0 turns it off           (16)
 //   RATE_WRITE       write requests per client and hour      (30)
 //   RATE_READ        read requests per client and hour       (300)
@@ -21,7 +22,14 @@ const PUBLIC_KEY_BYTES = 1216; // X-Wing public key
 const SECRET_BLOB_MIN = 380; // base64url characters
 const ANSWER_BLOB_MIN = 1870;
 const POW_MAX_AGE = 300; // seconds a challenge stays valid
-const MAX_BODY = 32768;
+const BODY_EXTRA = 4096; // room for the other JSON fields next to a blob
+// Same formula as blobLimits() in public/js/crypto.js: padding to 256 bytes,
+// header with salt or X-Wing ciphertext (1120 bytes), IV, GCM tag, base64url.
+function blobLimits(maxText) {
+  const padded = Math.ceil((4 + maxText) / 256) * 256;
+  const chars = (bytes) => Math.ceil((bytes * 4) / 3);
+  return { secret: chars(2 + 16 + 12 + padded + 16), answer: chars(2 + 1120 + 12 + padded + 16) };
+}
 
 const ROUTES = {
   info: 'GET',
@@ -56,10 +64,13 @@ function settings(env) {
   const number = (value, fallback) => (value === undefined || value === '' ? fallback : Number(value));
   const list = (value) => String(value || '').split(',').map((item) => item.trim()).filter(Boolean);
   const ttl = list(env.TTL_OPTIONS).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const maxText = number(env.MAX_TEXT_BYTES, 65536);
+  const limits = blobLimits(maxText);
   return {
     ttlOptions: ttl.length > 0 ? ttl : [3600, 86400, 604800],
-    maxSecretBlob: number(env.MAX_SECRET_BLOB, 14000),
-    maxAnswerBlob: number(env.MAX_ANSWER_BLOB, 15600),
+    maxText,
+    maxSecretBlob: number(env.MAX_SECRET_BLOB, limits.secret),
+    maxAnswerBlob: number(env.MAX_ANSWER_BLOB, limits.answer),
     powBits: number(env.POW_BITS, 16),
     rateLimits: { write: number(env.RATE_WRITE, 30), read: number(env.RATE_READ, 300) },
     receiptDays: number(env.RECEIPT_DAYS, 7),
@@ -142,10 +153,10 @@ function ttl(data, config) {
   return data.ttl;
 }
 
-async function body(request) {
+async function body(request, config) {
   const text = await request.text();
   let data = null;
-  if (text.length <= MAX_BODY) {
+  if (text.length <= Math.max(config.maxSecretBlob, config.maxAnswerBlob) + BODY_EXTRA) {
     try {
       data = JSON.parse(text);
     } catch { /* handled below */ }
@@ -237,6 +248,7 @@ async function handle(action, data, db, config) {
       return [200, {
         version: 1,
         ttl_options: config.ttlOptions,
+        max_text_bytes: config.maxText,
         max_secret_blob: config.maxSecretBlob,
         max_answer_blob: config.maxAnswerBlob,
       }];
@@ -420,7 +432,7 @@ async function api(request, env) {
       await rateLimit(env.DB, request, config.rateLimits[name], name);
     }
 
-    const data = request.method === 'POST' ? await body(request) : Object.fromEntries(url.searchParams);
+    const data = request.method === 'POST' ? await body(request, config) : Object.fromEntries(url.searchParams);
     const [status, result] = await handle(action, data, env.DB, config);
     return reply(status, result);
   } catch (error) {

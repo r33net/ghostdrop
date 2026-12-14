@@ -15,10 +15,11 @@ return [
     // Lifetimes a client may choose, in seconds.
     'ttl_options' => [3600, 86400, 604800],
 
-    // Upper limits for the stored blobs in base64url characters. The defaults
-    // fit 10,000 bytes of text plus padding and headers.
-    'max_secret_blob' => 14000,
-    'max_answer_blob' => 15600,
+    // Largest secret in bytes (UTF-8 text). The limits for the stored blobs
+    // follow from it; set 'max_secret_blob' and 'max_answer_blob' (base64url
+    // characters) only to override them. Check that PHP's post_max_size is
+    // larger than the biggest blob.
+    'max_text_bytes' => 65536,
 
     // Proof of work for write requests in leading zero bits. 16 costs a
     // browser a fraction of a second. 0 turns it off.

@@ -244,6 +244,16 @@ function print(options, data, lines) {
   process.stdout.write(options.json ? JSON.stringify(data) + '\n' : lines.join('\n') + '\n');
 }
 
+// The server says how long a secret may be (max_text_bytes). Servers before
+// 0.4 do not say it and accept 10,000 bytes. Unreachable: keep the default,
+// the request that follows reports the error.
+async function useServerLimit(server) {
+  try {
+    const info = await call(server, 'info');
+    gd.setMaxTextBytes(Number.isInteger(info.max_text_bytes) ? info.max_text_bytes : 10000);
+  } catch { /* see above */ }
+}
+
 async function send(options) {
   const server = serverUrl(options);
   const ttl = parseTtl(options.ttl);
@@ -260,6 +270,7 @@ async function send(options) {
       generated = true;
     }
   }
+  await useServerLimit(server);
   const text = await readSecret(options, 'Secret: ');
   const sealed = await gd.sealSecret(text, password);
   const receipt = gd.newReceipt();
@@ -369,6 +380,7 @@ async function answer(options, [link]) {
     throw new Fail('the key from the server does not match the link. Nothing was sent. Ask for a new link.');
   }
   if (!options.json) process.stderr.write(`Check code: ${gd.formatFingerprint(fp)}\n`);
+  await useServerLimit(server);
   const text = await readSecret(options, 'Secret: ');
   const blob = await gd.sealAnswer(text, info.public_key, fp);
   await write(server, 'request.answer', { id, blob });

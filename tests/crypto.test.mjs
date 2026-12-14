@@ -52,9 +52,9 @@ test('padding hides the length and limits apply', async () => {
   const longer = await c.sealSecret('c'.repeat(300));
   assert.equal(a.blob.length, b.blob.length);
   assert.ok(longer.blob.length > b.blob.length);
-  const max = await c.sealSecret('x'.repeat(c.MAX_TEXT_BYTES));
-  assert.ok(max.blob.length <= 14000, `blob ${max.blob.length}`);
-  assert.equal(await c.openSecret(max.blob, max.key), 'x'.repeat(c.MAX_TEXT_BYTES));
+  const max = await c.sealSecret('x'.repeat(c.MAX_TEXT_BYTES), 'password');
+  assert.ok(max.blob.length <= c.blobLimits(c.MAX_TEXT_BYTES).secret, `blob ${max.blob.length}`);
+  assert.equal(await c.openSecret(max.blob, max.key, 'password'), 'x'.repeat(c.MAX_TEXT_BYTES));
   await rejectsWith(c.sealSecret('x'.repeat(c.MAX_TEXT_BYTES + 1)), 'too-long');
   await rejectsWith(c.sealSecret(''), 'empty');
 });
@@ -74,7 +74,7 @@ test('request mode: round trip', async () => {
   const blob = await c.sealAnswer(text, req.publicKey, req.fingerprint);
   assert.equal(await c.openAnswer(blob, req.secretKey), text);
   const max = await c.sealAnswer('y'.repeat(c.MAX_TEXT_BYTES), req.publicKey, req.fingerprint);
-  assert.ok(max.length <= 15600, `blob ${max.length}`);
+  assert.ok(max.length <= c.blobLimits(c.MAX_TEXT_BYTES).answer, `blob ${max.length}`);
 });
 
 test('request mode: swapped public key is refused', async () => {
@@ -123,4 +123,19 @@ test('proof of work', async () => {
   assert.ok(pow.verify('1.abc.12.mac', nonce, 12));
   assert.equal(pow.verify('1.abc.12.mac', nonce, 40), false);
   assert.equal(await pow.solve('x', 0), '0');
+});
+
+test('size limit: blobLimits fits the largest text exactly and setMaxTextBytes changes it', async () => {
+  for (const size of [10000, 65536, 262144]) {
+    c.setMaxTextBytes(size);
+    const limits = c.blobLimits(size);
+    const secret = await c.sealSecret('z'.repeat(size), 'pw');
+    assert.equal(secret.blob.length, limits.secret, `secret ${size}`);
+    const req = c.newRequest();
+    const answer = await c.sealAnswer('z'.repeat(size), req.publicKey, req.fingerprint);
+    assert.equal(answer.length, limits.answer, `answer ${size}`);
+    await rejectsWith(c.sealSecret('z'.repeat(size + 1)), 'too-long');
+  }
+  c.setMaxTextBytes(c.DEFAULT_MAX_TEXT_BYTES);
+  assert.equal(c.MAX_TEXT_BYTES, 65536);
 });
