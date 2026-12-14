@@ -7,6 +7,9 @@ window.GHOSTDROP = {
   api: 'api/',
 
   // Optional links shown in the footer, for example "/impressum/".
+  // support: a page where people can support the operator, for example
+  // "https://buymeacoffee.com/<name>".
+  support: '',
   imprint: '',
   privacy: '',
 };
