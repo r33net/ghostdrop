@@ -1,3 +1,5 @@
+![ghostdrop](https://raw.githubusercontent.com/r33net/ghostdrop/main/docs/logo-128.png)
+
 # ghostdrop
 
 One-time links for passwords, PSKs and API keys. The browser encrypts the
