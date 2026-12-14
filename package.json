@@ -21,7 +21,7 @@
   ],
   "files": [
     "NOTICE",
-    "cli/",
+    "cli/ghostdrop.mjs",
     "public/js/crypto.js",
     "public/js/pow.js",
     "public/js/vendor/"

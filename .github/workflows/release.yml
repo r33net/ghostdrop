@@ -85,7 +85,11 @@ jobs:
           # Running the release again must not fail on a version that is out already.
           if npm view "ghostdrop-cli@$VERSION" version >/dev/null 2>&1; then echo "ghostdrop-cli@$VERSION is published already"; exit 0; fi
           case $VERSION in *[!0-9.]*) dist=next ;; *) dist=latest ;; esac
+          # npm shows the README.md of the package root. The npm page gets the
+          # command line text from cli/README.md, the repository keeps its own.
+          cp cli/README.md README.md
           npm publish --access public --tag "$dist"
+          git checkout -- README.md
       - name: Download for PHP hosts
         env:
           VERSION: ${{ steps.version.outputs.version }}

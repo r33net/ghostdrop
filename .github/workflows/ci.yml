@@ -34,7 +34,10 @@ jobs:
       - run: npm test
       - name: Command line package installs and runs
         run: |
+          cp cli/README.md README.md # as in release.yml
           npm pack --silent
+          git checkout -- README.md
+          tar -xOzf ghostdrop-cli-*.tgz package/README.md | grep -q '^# ghostdrop-cli$'
           mkdir /tmp/cli && cd /tmp/cli
           npm install --silent "$GITHUB_WORKSPACE"/ghostdrop-cli-*.tgz
           test "$(npx ghostdrop --version)" = "$(node -p "require('$GITHUB_WORKSPACE/package.json').version")"
