@@ -24,8 +24,8 @@ Browser `localhost` wie eine HTTPS-Seite behandeln. Für alle anderen Adressen
 braucht ghostdrop HTTPS: Die Verschlüsselung im Browser (WebCrypto) arbeitet
 nur dort. Dafür sind die drei Varianten unten da.
 
-Tags: `latest` ist das neueste Release, `0.3` die neueste Version der Reihe
-0.3, `0.3.0` genau diese Version.
+Tags: `latest` ist das neueste Release, `0.4` die neueste Version der Reihe
+0.4, `0.4.0` genau diese Version.
 
 ### Welche Variante passt?
 
@@ -152,7 +152,7 @@ docker compose -f compose.<variante>.yml up -d
 ```
 
 Offene Geheimnisse bleiben erhalten. Steht in `.env` eine feste Version
-(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.3.0`), trag dort zuerst die neue ein.
+(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.4.0`), trag dort zuerst die neue ein.
 
 ### Selbst bauen
 
@@ -210,8 +210,8 @@ browsers treat `localhost` like an HTTPS page. Every other address needs
 HTTPS: the encryption in the browser (WebCrypto) only works there. The three
 variants below take care of that.
 
-Tags: `latest` is the newest release, `0.3` the newest version of the 0.3
-line, `0.3.0` exactly that version.
+Tags: `latest` is the newest release, `0.4` the newest version of the 0.4
+line, `0.4.0` exactly that version.
 
 ### Which variant fits?
 
@@ -334,7 +334,7 @@ docker compose -f compose.<variant>.yml up -d
 ```
 
 Open secrets are kept. If `.env` pins a version
-(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.3.0`), enter the new one there first.
+(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.4.0`), enter the new one there first.
 
 ### Build it yourself
 
