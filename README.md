@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" height="96" alt="ghostdrop Logo">
+
 # ghostdrop
 
 **DE:** Übergib ein Passwort, einen PSK oder einen API-Key über einen Link, der nur einmal funktioniert. Der Browser verschlüsselt, der Server speichert nur Unlesbares und löscht es beim ersten Abruf. Im Modus „Anfordern“ schützt X-Wing (ML-KEM-768 + X25519) die Übergabe auch gegen spätere Quantencomputer.
