@@ -3,6 +3,7 @@
 The project is free and stays free. If it saved you time, you can support it here.
 Das Projekt ist kostenlos und bleibt es. Wenn es dir Zeit gespart hat, kannst du es hier unterstützen.
 
+- GitHub Sponsors: https://github.com/sponsors/r33net
 - Buy Me a Coffee: https://buymeacoffee.com/r33net
 - PayPal: https://www.paypal.me/r33n
 - Overview / Übersicht: https://r33net.de/unterstuetzen/
