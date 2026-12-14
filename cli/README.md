@@ -1,0 +1,298 @@
+<img src="https://raw.githubusercontent.com/r33net/ghostdrop/main/docs/logo.svg" width="80" height="80" alt="ghostdrop Logo">
+
+# ghostdrop-cli
+
+**DE:** Die Kommandozeile zu [ghostdrop.de](https://ghostdrop.de). Sie übergibt Passwörter, PSKs und API-Keys über Links, die nur einmal funktionieren. Verschlüsselt wird auf deinem Rechner, der Server speichert nur Unlesbares. Anfragen schützt X-Wing (ML-KEM-768 + X25519) auch gegen spätere Quantencomputer.
+
+**EN:** The command line for [ghostdrop.de](https://ghostdrop.de). It hands over passwords, pre-shared keys and API keys through links that work only once. Your machine encrypts, the server stores ciphertext it cannot read. Requests use X-Wing (ML-KEM-768 + X25519) and stay safe against future quantum computers.
+
+[Deutsch](#deutsch) · [English](#english) · [Doku / Docs](https://ghostdrop.de/docs/cli/) · [GitHub](https://github.com/r33net/ghostdrop) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop)
+
+```sh
+npm install -g ghostdrop-cli
+echo -n "hunter2" | ghostdrop send
+```
+
+---
+
+## Deutsch
+
+### Installieren
+
+Du brauchst Node.js 20 oder neuer. Das Paket hat keine Abhängigkeiten und lädt nichts nach.
+
+```sh
+npm install -g ghostdrop-cli     # macht den Befehl "ghostdrop" verfügbar
+npx ghostdrop-cli --help         # ohne Installation
+```
+
+Ein Link von der Kommandozeile öffnet sich im Browser und umgekehrt.
+
+### Alle Befehle
+
+| Befehl | Was er tut |
+|---|---|
+| `ghostdrop send` | Geheimnis verschlüsseln, Einmal-Link und Passwort ausgeben |
+| `ghostdrop open <link>` | Einmal-Link abrufen und entschlüsseln |
+| `ghostdrop request` | Jemanden um ein Geheimnis bitten (Post-Quantum) |
+| `ghostdrop answer <link>` | Eine Anfrage beantworten |
+| `ghostdrop collect [id]` | Antworten auf deine Anfragen abholen |
+| `ghostdrop status` | Lesebestätigung: wartet, geöffnet oder abgelaufen |
+| `ghostdrop revoke <id>` | Gesendetes Geheimnis löschen, solange es niemand geöffnet hat |
+| `ghostdrop forget <id>` | Gespeicherte Anfrage oder gesendeten Eintrag vergessen |
+
+### Senden
+
+Das Geheimnis kommt über die Standardeingabe, aus `--file` oder aus einer verdeckten Eingabe. Als Argument nimmt `ghostdrop` es nicht an, sonst stünde es im Verlauf der Shell und in der Prozessliste.
+
+```sh
+echo -n "hunter2" | ghostdrop send          # aus einer Pipe
+ghostdrop send --file psk.txt --ttl 1h      # aus einer Datei, 1 Stunde gültig
+ghostdrop send                              # verdeckt eintippen
+```
+
+```text
+Link:     https://ghostdrop.de/#s/kVLI…tbg/Iy_d…0Yo
+Password: ddp3-t5m2-hw7h-6fyy
+
+Pass link and password on by two different routes.
+Valid until 2026-12-14T21:10:02Z, opens once.
+```
+
+Schick Link und Passwort auf zwei verschiedenen Wegen, etwa den Link per Mail und das Passwort per Chat.
+
+In der PowerShell gibt es `echo -n` nicht, und eine Pipe hängt einen Zeilenumbruch an. Ruf dort `ghostdrop send` ohne Pipe auf.
+
+### Öffnen
+
+```sh
+ghostdrop open 'https://ghostdrop.de/#s/kVLI…tbg/Iy_d…0Yo'
+```
+
+Setz den Link in einfache Anführungszeichen, sonst deutet die Shell das `#`. Das Passwort fragt `ghostdrop` verdeckt ab oder nimmt es aus `GHOSTDROP_PASSWORD`. Bei einem Tippfehler fragt es erneut.
+
+### Anfordern, antworten, abholen
+
+Du brauchst einen Schlüssel von jemandem? Schick ihm einen Anfrage-Link. Er verschlüsselt seine Antwort mit deinem öffentlichen Schlüssel, nur du kannst sie lesen.
+
+```sh
+ghostdrop request --note "PSK Partner X"                        # du
+ghostdrop answer 'https://ghostdrop.de/#r/3o9y…w0A/vuc…9g' < psk.txt   # die andere Seite
+ghostdrop collect                                               # du
+```
+
+`request` gibt Link und Prüfcode aus. Vergleich den Prüfcode mit der anderen Seite, zum Beispiel am Telefon. Die Notiz bleibt auf deinem Rechner.
+
+### Lesebestätigung und Zurückziehen
+
+```sh
+ghostdrop status
+# kVLIOZqB63b1y3u9lAKtbg  sent 2026-12-14T20:10:02Z  not opened yet, valid until 2026-12-14T21:10:02Z
+ghostdrop revoke kVLIOZqB63b1y3u9lAKtbg
+```
+
+Hat jemand den Link schon geöffnet, meldet `revoke` den Zeitpunkt und endet mit Rückgabewert 1.
+
+### Optionen
+
+| Option | Bedeutung |
+|---|---|
+| `--ttl 1h\|1d\|7d` | Gültigkeit, Standard 1 Tag. Sekunden gehen auch. |
+| `--file <pfad>` | Geheimnis aus einer Datei lesen |
+| `--no-password` | Ohne Passwort, der Link allein genügt |
+| `--ask-password` | Eigenes Passwort eintippen statt eines erzeugten |
+| `--note <text>` | Notiz zu einer Anfrage, bleibt auf deinem Rechner |
+| `--notify` | Link an den Webhook in `GHOSTDROP_WEBHOOK` posten (Slack, Mattermost), nie das Passwort |
+| `--server <url>` | Andere Instanz nutzen |
+| `--json` | Eine Zeile JSON für Skripte |
+| `--version`, `-h` | Version, Hilfe |
+
+### Umgebungsvariablen
+
+| Variable | Bedeutung |
+|---|---|
+| `GHOSTDROP_SERVER` | Standard-Instanz, sonst `https://ghostdrop.de/` |
+| `GHOSTDROP_PASSWORD` | Eigenes Passwort für `send` statt eines erzeugten, Passwort für `open` |
+| `GHOSTDROP_WEBHOOK` | Webhook-Adresse für `--notify` |
+| `GHOSTDROP_STATE` | Zustandsdatei, Standard `~/.config/ghostdrop/state.json` |
+
+### In Skripten
+
+```sh
+link=$(pwgen 32 1 | ghostdrop send --no-password --ttl 1h --json | jq -r .link)
+```
+
+Mit `--json` kommt genau eine Zeile JSON auf die Standardausgabe:
+
+```json
+{"link":"https://ghostdrop.de/#s/rCkK…8Og/yxrF…6kU","password":null,"id":"rCkKzNvckWldJxBlJPl8Og","expires":1797365403}
+```
+
+Fehler gehen auf die Fehlerausgabe, der Rückgabewert ist dann 1.
+
+### Was auf deinem Rechner liegt
+
+`~/.config/ghostdrop/state.json` (unter Windows in `%APPDATA%`) enthält die privaten Schlüssel offener Anfragen und die Token für die Lesebestätigung, mit Modus 600. Geheimnisse und Links speichert `ghostdrop` nicht.
+
+### Eigene Instanz
+
+```sh
+export GHOSTDROP_SERVER=https://secrets.example.org
+```
+
+Beim Öffnen und Antworten steht die Instanz schon im Link. Für ein Zertifikat einer eigenen CA: `export NODE_EXTRA_CA_CERTS=/pfad/zur/ca.pem`.
+
+Eine eigene Instanz betreibst du mit Docker, auf einem PHP-Webspace oder bei Cloudflare:
+
+```sh
+docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \
+  -v ghostdrop-data:/var/lib/ghostdrop r33net/ghostdrop
+```
+
+Anleitung: [Selbst betreiben](https://ghostdrop.de/docs/self-hosting/) · [Docker](https://hub.docker.com/r/r33net/ghostdrop) · [GitHub](https://github.com/r33net/ghostdrop)
+
+### Lizenz
+
+Apache-2.0. Sicherheitslücken bitte nach [SECURITY.md](https://github.com/r33net/ghostdrop/blob/main/SECURITY.md) melden.
+
+---
+
+## English
+
+### Install
+
+You need Node.js 20 or newer. The package has no dependencies and downloads nothing.
+
+```sh
+npm install -g ghostdrop-cli     # makes the command "ghostdrop" available
+npx ghostdrop-cli --help         # without installing
+```
+
+A link made on the command line opens in the browser and the other way round.
+
+### All commands
+
+| Command | What it does |
+|---|---|
+| `ghostdrop send` | Encrypt a secret, print a one-time link and password |
+| `ghostdrop open <link>` | Fetch and decrypt a one-time link |
+| `ghostdrop request` | Ask someone for a secret (post-quantum) |
+| `ghostdrop answer <link>` | Answer a request |
+| `ghostdrop collect [id]` | Fetch the answers to your requests |
+| `ghostdrop status` | Read receipt: waiting, opened or expired |
+| `ghostdrop revoke <id>` | Delete a secret you sent while nobody has opened it |
+| `ghostdrop forget <id>` | Drop a stored request or sent entry |
+
+### Send
+
+The secret comes from standard input, from `--file` or from a hidden prompt. `ghostdrop` does not take it as an argument, because it would end up in the shell history and the process list.
+
+```sh
+echo -n "hunter2" | ghostdrop send          # from a pipe
+ghostdrop send --file psk.txt --ttl 1h      # from a file, valid for 1 hour
+ghostdrop send                              # type it at a hidden prompt
+```
+
+```text
+Link:     https://ghostdrop.de/#s/kVLI…tbg/Iy_d…0Yo
+Password: ddp3-t5m2-hw7h-6fyy
+
+Pass link and password on by two different routes.
+Valid until 2026-12-14T21:10:02Z, opens once.
+```
+
+Send link and password by two different routes, say the link by mail and the password by chat.
+
+PowerShell has no `echo -n`, and a pipe appends a line break. Run `ghostdrop send` without a pipe there.
+
+### Open
+
+```sh
+ghostdrop open 'https://ghostdrop.de/#s/kVLI…tbg/Iy_d…0Yo'
+```
+
+Put the link in single quotes, otherwise the shell interprets the `#`. `ghostdrop` asks for the password at a hidden prompt or takes it from `GHOSTDROP_PASSWORD`. After a typo it asks again.
+
+### Request, answer, collect
+
+Need a key from someone? Send them a request link. They encrypt their answer with your public key, and only you can read it.
+
+```sh
+ghostdrop request --note "PSK partner X"                        # you
+ghostdrop answer 'https://ghostdrop.de/#r/3o9y…w0A/vuc…9g' < psk.txt   # the other side
+ghostdrop collect                                               # you
+```
+
+`request` prints the link and a check code. Compare the check code with the other side, on the phone for example. The note stays on your machine.
+
+### Read receipt and revoke
+
+```sh
+ghostdrop status
+# kVLIOZqB63b1y3u9lAKtbg  sent 2026-12-14T20:10:02Z  not opened yet, valid until 2026-12-14T21:10:02Z
+ghostdrop revoke kVLIOZqB63b1y3u9lAKtbg
+```
+
+If someone has opened the link already, `revoke` reports the time and exits with code 1.
+
+### Options
+
+| Option | Meaning |
+|---|---|
+| `--ttl 1h\|1d\|7d` | Validity, 1 day by default. Seconds work too. |
+| `--file <path>` | Read the secret from a file |
+| `--no-password` | No password, the link alone is enough |
+| `--ask-password` | Type your own password instead of a generated one |
+| `--note <text>` | Note for a request, stays on your machine |
+| `--notify` | Post the link to the webhook in `GHOSTDROP_WEBHOOK` (Slack, Mattermost), never the password |
+| `--server <url>` | Use another instance |
+| `--json` | One line of JSON for scripts |
+| `--version`, `-h` | Version, help |
+
+### Environment
+
+| Variable | Meaning |
+|---|---|
+| `GHOSTDROP_SERVER` | Default instance, otherwise `https://ghostdrop.de/` |
+| `GHOSTDROP_PASSWORD` | Your own password for `send` instead of a generated one, password for `open` |
+| `GHOSTDROP_WEBHOOK` | Webhook address for `--notify` |
+| `GHOSTDROP_STATE` | State file, default `~/.config/ghostdrop/state.json` |
+
+### In scripts
+
+```sh
+link=$(pwgen 32 1 | ghostdrop send --no-password --ttl 1h --json | jq -r .link)
+```
+
+With `--json` exactly one line of JSON goes to standard output:
+
+```json
+{"link":"https://ghostdrop.de/#s/rCkK…8Og/yxrF…6kU","password":null,"id":"rCkKzNvckWldJxBlJPl8Og","expires":1797365403}
+```
+
+Errors go to standard error and the exit code is 1.
+
+### What stays on your machine
+
+`~/.config/ghostdrop/state.json` (on Windows in `%APPDATA%`) holds the private keys of open requests and the tokens for read receipts, with mode 600. `ghostdrop` stores no secrets and no links.
+
+### Your own instance
+
+```sh
+export GHOSTDROP_SERVER=https://secrets.example.org
+```
+
+When opening and answering, the instance is part of the link. For a certificate from your own CA: `export NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
+
+Run your own instance with Docker, on PHP web hosting or on Cloudflare:
+
+```sh
+docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \
+  -v ghostdrop-data:/var/lib/ghostdrop r33net/ghostdrop
+```
+
+Guide: [Self-hosting](https://ghostdrop.de/docs/self-hosting/) · [Docker](https://hub.docker.com/r/r33net/ghostdrop) · [GitHub](https://github.com/r33net/ghostdrop)
+
+### License
+
+Apache-2.0. Please report vulnerabilities as described in [SECURITY.md](https://github.com/r33net/ghostdrop/blob/main/SECURITY.md).

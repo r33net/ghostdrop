@@ -54,9 +54,9 @@ can issue the certificate.
 |---|---|
 | `latest` | newest release |
 | `0.4` | newest release of the 0.4 line |
-| `0.4.0` | exactly this release |
+| `0.4.1` | exactly this release |
 
-Pin a version for repeatable setups: `GHOSTDROP_IMAGE=r33net/ghostdrop:0.4.0`
+Pin a version for repeatable setups: `GHOSTDROP_IMAGE=r33net/ghostdrop:0.4.1`
 in `.env`.
 
 ## Settings

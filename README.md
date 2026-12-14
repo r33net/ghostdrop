@@ -6,7 +6,7 @@
 
 **EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers.
 
-Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.4.0 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
+Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.4.1 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
 
 ---
 
@@ -337,7 +337,7 @@ public/js/crypto.js   gesamte Ver- und Entschlüsselung
 public/js/vendor/     gebündelte noble-Bibliotheken
 api/                  PHP-Backend: index.php (Routen), lib.php (Speicher, Limits)
 worker/               Cloudflare-Backend: src/index.js, migrations/, wrangler.example.jsonc
-cli/                  Kommandozeile, als ghostdrop-cli auf npm
+cli/                  Kommandozeile, als ghostdrop-cli auf npm; README.md ist der Text der npm-Seite
 docker/               Dockerfile, drei Compose-Dateien, Anleitung, Text für Docker Hub (DOCKERHUB.md)
 docs/                 API-Referenz, animierte Zeichnung
 tests/                node --test
@@ -714,7 +714,7 @@ public/js/vendor/     bundled noble libraries
 docs/              API reference, animated drawing (npm run build:docs)
 api/               PHP backend: index.php (routes), lib.php (storage, limits)
 worker/            Cloudflare backend: src/index.js, migrations/, wrangler.example.jsonc
-cli/               command line, on npm as ghostdrop-cli
+cli/               command line, on npm as ghostdrop-cli; README.md is the text of the npm page
 docker/            Dockerfile, three compose files, instructions, text for Docker Hub (DOCKERHUB.md)
 tests/             node --test
 scripts/           vendor build, drawing for the README, router for the local dev server
