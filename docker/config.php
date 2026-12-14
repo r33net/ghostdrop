@@ -11,6 +11,7 @@ return [
     'data_dir' => '/var/lib/ghostdrop',
     'allowed_origins' => $list((string) $env('GHOSTDROP_ALLOWED_ORIGINS', '')),
     'ttl_options' => array_map('intval', $list((string) $env('GHOSTDROP_TTL_OPTIONS', '3600,86400,604800'))),
+    'max_text_bytes' => (int) $env('GHOSTDROP_MAX_TEXT_BYTES', 65536),
     'pow_bits' => (int) $env('GHOSTDROP_POW_BITS', 16),
     'rate_limits' => [
         'write' => (int) $env('GHOSTDROP_RATE_WRITE', 30),

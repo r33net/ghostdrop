@@ -36,7 +36,13 @@ for (const backend of backends) {
       assert.equal(res.headers.get('cache-control'), 'no-store');
       assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
       assert.equal(res.headers.get('x-frame-options'), 'DENY');
-      assert.deepEqual((await res.json()).ttl_options, [3600, 86400, 604800]);
+      const info = await res.json();
+      assert.deepEqual(info.ttl_options, [3600, 86400, 604800]);
+      // Both backends derive the blob limits from max_text_bytes the same way as the page.
+      assert.equal(info.max_text_bytes, c.DEFAULT_MAX_TEXT_BYTES);
+      const limits = c.blobLimits(info.max_text_bytes);
+      assert.equal(info.max_secret_blob, limits.secret);
+      assert.equal(info.max_answer_blob, limits.answer);
       assert.equal((await get('nope')).status, 404);
       assert.equal((await get('secret.take')).status, 405);
     });
@@ -89,7 +95,9 @@ for (const backend of backends) {
       await bad('not json', 'bad-json');
       await bad({ ttl: 3600, pow: await proof() }, 'bad-blob');
       await bad({ blob: 'short', ttl: 3600, pow: await proof() }, 'bad-blob');
-      await bad({ blob: 'a'.repeat(14001), ttl: 3600, pow: await proof() }, 'bad-blob');
+      const limit = c.blobLimits(c.DEFAULT_MAX_TEXT_BYTES).secret;
+      await bad({ blob: 'a'.repeat(limit + 1), ttl: 3600, pow: await proof() }, 'bad-blob');
+      await bad({ blob: 'a'.repeat(limit + 8192), ttl: 3600, pow: await proof() }, 'bad-json');
       await bad({ blob: `${sealed.blob}+`, ttl: 3600, pow: await proof() }, 'bad-blob');
       await bad({ blob: sealed.blob, ttl: 12345, pow: await proof() }, 'bad-ttl');
       await bad({ blob: sealed.blob, ttl: '3600', pow: await proof() }, 'bad-ttl');

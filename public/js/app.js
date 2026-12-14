@@ -121,6 +121,44 @@ function renderCount(textarea, counter) {
   counter.classList.toggle('count-over', bytes > gd.MAX_TEXT_BYTES);
 }
 
+// Error line under a text field; the count line doubles as its place.
+function fileMessage(textarea, text) {
+  const counter = $(textarea.id.replace('-text', '-count'));
+  counter.textContent = text;
+  counter.classList.add('count-over');
+}
+
+// Reads a text file into the field. The file stays in the browser like any
+// typed text; binary files are refused because the recipient gets text back.
+async function loadTextFile(file, textarea) {
+  if (file.size > gd.MAX_TEXT_BYTES) {
+    fileMessage(textarea, t('file.tooBig', { n: formatNumber(file.size), max: formatNumber(gd.MAX_TEXT_BYTES) }));
+    return;
+  }
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+  } catch {
+    text = null;
+  }
+  if (text === null || text.includes('\0')) {
+    fileMessage(textarea, t('file.notText'));
+    return;
+  }
+  textarea.value = text.replace(/^\uFEFF/, '');
+  renderCount(textarea, $(textarea.id.replace('-text', '-count')));
+  textarea.focus();
+}
+
+function saveTextFile(text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const link = el('a', { href: url, download: t('file.name') });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function renderTtlSelects() {
   for (const id of ['send-ttl', 'request-ttl']) {
     const select = $(id);
@@ -393,8 +431,10 @@ function renderOpened(answer) {
   }
   const copy = el('button', { type: 'button', class: 'btn', 'data-i18n': 'copy', text: t('copy') });
   copy.addEventListener('click', () => copyText(copy, text));
+  const save = el('button', { type: 'button', class: 'btn btn-quiet', 'data-i18n': 'file.save', text: t('file.save') });
+  save.addEventListener('click', () => saveTextFile(text));
   item.append(
-    el('div', { class: 'drop drop-secret' }, [el('output', { class: 'mono', text }), copy]),
+    el('div', { class: 'drop drop-secret' }, [el('output', { class: 'mono', text }), el('div', { class: 'drop-buttons' }, [copy, save])]),
     el('p', { class: 'hint', text: t('list.opened') }),
     el('div', { class: 'item-actions' }, [hide]),
   );
@@ -697,9 +737,33 @@ function init() {
   $('answer-form').addEventListener('submit', onAnswer);
   $('answer-text').addEventListener('input', () => renderCount($('answer-text'), $('answer-count')));
 
+  for (const input of document.querySelectorAll('[data-file-for]')) {
+    input.addEventListener('change', () => {
+      if (input.files[0]) loadTextFile(input.files[0], $(input.dataset.fileFor));
+      input.value = '';
+    });
+  }
+  for (const area of document.querySelectorAll('[data-file-drop]')) {
+    area.addEventListener('dragover', (event) => {
+      if (![...event.dataTransfer.types].includes('Files')) return;
+      event.preventDefault();
+      area.classList.add('drop-over');
+    });
+    area.addEventListener('dragleave', () => area.classList.remove('drop-over'));
+    area.addEventListener('drop', (event) => {
+      area.classList.remove('drop-over');
+      const file = event.dataTransfer.files[0];
+      if (!file) return;
+      event.preventDefault();
+      loadTextFile(file, area);
+    });
+  }
+
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-copy]');
     if (button) copyText(button, $(button.dataset.copy).textContent);
+    const download = event.target.closest('[data-download]');
+    if (download) saveTextFile($(download.dataset.download).textContent);
     const share = event.target.closest('[data-share]');
     // The user closing the share sheet rejects the promise: nothing to report.
     if (share && shareData[share.dataset.share]) navigator.share(shareData[share.dataset.share]).catch(() => {});
@@ -710,12 +774,17 @@ function init() {
   // Once at the start, so that the status tab can show waiting answers.
   if (activeTab !== 'status' && store.requests.all().length > 0) refreshStatuses();
 
-  // Lifetimes come from the server; the defaults stay if it cannot be reached.
+  // Lifetimes and the size limit come from the server; the defaults stay if
+  // it cannot be reached. Servers before 0.4 report no max_text_bytes and
+  // accept 10,000 bytes.
   api.info().then((info) => {
     if (Array.isArray(info.ttl_options) && info.ttl_options.length > 0) {
       ttlOptions = info.ttl_options;
       renderTtlSelects();
     }
+    gd.setMaxTextBytes(Number.isInteger(info.max_text_bytes) ? info.max_text_bytes : 10000);
+    renderCount($('send-text'), $('send-count'));
+    renderCount($('answer-text'), $('answer-count'));
   }).catch(() => {});
 
   // Once a minute: answers to open requests (for the count on the status

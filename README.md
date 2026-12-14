@@ -4,7 +4,7 @@
 
 **EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers.
 
-Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.3.0 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
+Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.4.0 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
 
 ---
 
@@ -54,6 +54,11 @@ angefordert hast: ob ein Link abgerufen wurde, ob eine Antwort zum Abholen
 bereitliegt, und du kannst ein ungelesenes Geheimnis zurückrufen. Eine
 Notiz für dich macht die Einträge erkennbar. Sie bleibt im Browser und geht
 nicht an den Server.
+
+Längere Texte wie eine Konfigurationsdatei lädst du mit **Textdatei laden**
+oder ziehst sie ins Feld. Der Empfänger kann das Geheimnis mit **Als Datei
+speichern** herunterladen. Wie groß ein Geheimnis sein darf, legt der Server
+fest (Standard 64 KB, `max_text_bytes`).
 
 Der Anfordern-Modus unterscheidet ghostdrop von den meisten Werkzeugen dieser
 Art: Die Übergabe bleibt auch dann vertraulich, wenn jemand den Verkehr heute
@@ -210,7 +215,7 @@ Schritt 3. Aus einem Klon des Repos:
 | `data_dir` | `api/data` | Ordner für die verschlüsselten Blobs |
 | `allowed_origins` | `[]` | Origins, die die API aus dem Browser aufrufen dürfen |
 | `ttl_options` | 1 Stunde, 1 Tag, 7 Tage | wählbare Gültigkeiten in Sekunden |
-| `max_secret_blob`, `max_answer_blob` | 14000, 15600 | Größengrenzen in base64url-Zeichen, der Standard reicht für 10.000 Bytes Text |
+| `max_text_bytes` | 65536 | größtes Geheimnis in Bytes; die Grenzen für die gespeicherten Blobs (`max_secret_blob`, `max_answer_blob`) folgen daraus und lassen sich bei Bedarf einzeln setzen. `post_max_size` in PHP muss größer sein als der größte Blob |
 | `pow_bits` | 16 | Proof of Work für schreibende Anfragen, 0 schaltet ihn ab |
 | `rate_limits` | 30 schreibend, 300 lesend | Anfragen pro Client und Stunde, 0 schaltet ein Limit ab |
 | `receipt_days` | 7 | so viele Tage nach Ablauf eines Geheimnisses bleibt die Lesebestätigung abrufbar |
@@ -299,7 +304,7 @@ geht es mit `npx ghostdrop-cli send`, aus einem Klon des Repos mit `npm link`.
 
 ### Schutz vor Missbrauch
 
-ghostdrop nimmt nur Text an, höchstens 10.000 Bytes, und hält im Standard
+ghostdrop nimmt nur Text an, im Standard höchstens 64 KB, und hält im Standard
 nichts länger als sieben Tage. Schreibende Anfragen brauchen einen Proof of
 Work, der einen Browser den Bruchteil einer Sekunde kostet, und jeder Client
 hat eine begrenzte Zahl von Anfragen pro Stunde. Ein Captcha gibt es nicht,
@@ -432,6 +437,11 @@ ghostdrop has two modes:
 link has been fetched, whether an answer is waiting, and you can revoke a
 secret nobody has read yet. A note to yourself makes the entries easy to tell
 apart. It stays in the browser and never goes to the server.
+
+For longer texts such as a configuration file, use **Load text file** or drop
+the file on the field. The recipient can download the secret with **Save as
+file**. The server sets how large a secret may be (64 KB by default,
+`max_text_bytes`).
 
 Request mode sets ghostdrop apart from most tools of this kind: the handover
 stays confidential even if someone records the traffic today and owns a
@@ -584,7 +594,7 @@ step 3. From a clone of the repository:
 | `data_dir` | `api/data` | Folder for the encrypted blobs |
 | `allowed_origins` | `[]` | Origins that may call the API from the browser |
 | `ttl_options` | 1 hour, 1 day, 7 days | Lifetimes a client may choose, in seconds |
-| `max_secret_blob`, `max_answer_blob` | 14000, 15600 | Size limits in base64url characters; the defaults fit 10,000 bytes of text |
+| `max_text_bytes` | 65536 | Largest secret in bytes; the limits for the stored blobs (`max_secret_blob`, `max_answer_blob`) follow from it and can be set on their own if needed. PHP's `post_max_size` must be larger than the biggest blob |
 | `pow_bits` | 16 | Proof of work for write requests, 0 turns it off |
 | `rate_limits` | 30 writes, 300 reads | Requests per client and hour, 0 turns a limit off |
 | `receipt_days` | 7 | days after a secret's expiry during which the read receipt can still be asked for |
@@ -672,7 +682,7 @@ prompt.
 
 ### Abuse protection
 
-ghostdrop takes text only, up to 10,000 bytes, and keeps nothing longer than
+ghostdrop takes text only, up to 64 KB by default, and keeps nothing longer than
 seven days by default. Write requests need a proof of work that costs a
 browser a fraction of a second, and each client gets a limited number of
 requests per hour. There is no captcha, because a captcha script from another

@@ -160,6 +160,11 @@ export const texts = {
     'foot.privacy': 'Datenschutz',
 
     'count.bytes': '{n} von {max} Bytes',
+    'file.load': 'Textdatei laden',
+    'file.save': 'Als Datei speichern',
+    'file.notText': 'Das ist keine Textdatei. ghostdrop überträgt nur Text, zum Beispiel eine Konfiguration oder einen Schlüssel.',
+    'file.tooBig': 'Die Datei hat {n} Bytes, erlaubt sind {max}.',
+    'file.name': 'geheimnis.txt',
     'error.title': 'Das hat nicht geklappt',
     'error.empty': 'Gib ein Geheimnis ein.',
     'error.noPassword': 'Gib ein Passwort ein oder wähle eine andere Option.',
@@ -333,6 +338,11 @@ export const texts = {
     'foot.privacy': 'Privacy',
 
     'count.bytes': '{n} of {max} bytes',
+    'file.load': 'Load text file',
+    'file.save': 'Save as file',
+    'file.notText': 'This is not a text file. ghostdrop transfers text only, for example a configuration or a key.',
+    'file.tooBig': 'The file has {n} bytes, the limit is {max}.',
+    'file.name': 'secret.txt',
     'error.title': 'That did not work',
     'error.empty': 'Enter a secret.',
     'error.noPassword': 'Enter a password or choose another option.',

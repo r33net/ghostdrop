@@ -66,6 +66,7 @@ switch ($action) {
         gd_send(200, [
             'version' => 1,
             'ttl_options' => $config['ttl_options'],
+            'max_text_bytes' => $config['max_text_bytes'],
             'max_secret_blob' => $config['max_secret_blob'],
             'max_answer_blob' => $config['max_answer_blob'],
         ]);

@@ -24,8 +24,8 @@ Browser `localhost` wie eine HTTPS-Seite behandeln. Für alle anderen Adressen
 braucht ghostdrop HTTPS: Die Verschlüsselung im Browser (WebCrypto) arbeitet
 nur dort. Dafür sind die drei Varianten unten da.
 
-Tags: `latest` ist das neueste Release, `0.3` die neueste Version der Reihe
-0.3, `0.3.0` genau diese Version.
+Tags: `latest` ist das neueste Release, `0.4` die neueste Version der Reihe
+0.4, `0.4.0` genau diese Version.
 
 ### Welche Variante passt?
 
@@ -106,6 +106,7 @@ Alle in `.env`, alle optional außer Domain und Mail bei Traefik/nginx.
 | `GHOSTDROP_TRUSTED_PROXIES` | alle privaten Netze | Proxys, die die Client-Adresse mitteilen dürfen |
 | `GHOSTDROP_IP_HEADER` | `X-Forwarded-For` | Header mit der Client-Adresse |
 | `GHOSTDROP_TTL_OPTIONS` | `3600,86400,604800` | wählbare Gültigkeiten in Sekunden |
+| `GHOSTDROP_MAX_TEXT_BYTES` | `65536` | größtes Geheimnis in Bytes, bis etwa 700000 ohne Änderung am Image |
 | `GHOSTDROP_POW_BITS` | `16` | Proof of Work für schreibende Anfragen, `0` = aus |
 | `GHOSTDROP_RATE_WRITE` | `30` | schreibende Anfragen pro Client und Stunde, `0` = kein Limit |
 | `GHOSTDROP_RATE_READ` | `300` | lesende Anfragen pro Client und Stunde, `0` = kein Limit |
@@ -151,7 +152,7 @@ docker compose -f compose.<variante>.yml up -d
 ```
 
 Offene Geheimnisse bleiben erhalten. Steht in `.env` eine feste Version
-(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.3.0`), trag dort zuerst die neue ein.
+(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.4.0`), trag dort zuerst die neue ein.
 
 ### Selbst bauen
 
@@ -209,8 +210,8 @@ browsers treat `localhost` like an HTTPS page. Every other address needs
 HTTPS: the encryption in the browser (WebCrypto) only works there. The three
 variants below take care of that.
 
-Tags: `latest` is the newest release, `0.3` the newest version of the 0.3
-line, `0.3.0` exactly that version.
+Tags: `latest` is the newest release, `0.4` the newest version of the 0.4
+line, `0.4.0` exactly that version.
 
 ### Which variant fits?
 
@@ -291,6 +292,7 @@ All in `.env`, all optional except domain and mail for Traefik/nginx.
 | `GHOSTDROP_TRUSTED_PROXIES` | all private networks | proxies allowed to pass the client address |
 | `GHOSTDROP_IP_HEADER` | `X-Forwarded-For` | header with the client address |
 | `GHOSTDROP_TTL_OPTIONS` | `3600,86400,604800` | validity choices in seconds |
+| `GHOSTDROP_MAX_TEXT_BYTES` | `65536` | largest secret in bytes, up to about 700000 without changing the image |
 | `GHOSTDROP_POW_BITS` | `16` | proof of work for write requests, `0` = off |
 | `GHOSTDROP_RATE_WRITE` | `30` | write requests per client and hour, `0` = no limit |
 | `GHOSTDROP_RATE_READ` | `300` | read requests per client and hour, `0` = no limit |
@@ -332,7 +334,7 @@ docker compose -f compose.<variant>.yml up -d
 ```
 
 Open secrets are kept. If `.env` pins a version
-(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.3.0`), enter the new one there first.
+(`GHOSTDROP_IMAGE=r33net/ghostdrop:0.4.0`), enter the new one there first.
 
 ### Build it yourself
 

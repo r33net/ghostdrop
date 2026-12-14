@@ -22,8 +22,7 @@ function gd_config(): array
         'data_dir' => __DIR__ . '/data',
         'allowed_origins' => [],
         'ttl_options' => [3600, 86400, 604800],
-        'max_secret_blob' => 14000,
-        'max_answer_blob' => 15600,
+        'max_text_bytes' => 65536,
         'pow_bits' => 16,
         'rate_limits' => ['write' => 30, 'read' => 300],
         'ip_header' => null,
@@ -32,7 +31,23 @@ function gd_config(): array
     $file = getenv('GHOSTDROP_CONFIG') ?: __DIR__ . '/config.php';
     $custom = is_file($file) ? require $file : [];
     $config = array_merge($defaults, is_array($custom) ? $custom : []);
+    // Blob limits follow from max_text_bytes unless config.php sets them.
+    $limits = gd_blob_limits((int) $config['max_text_bytes']);
+    $config['max_secret_blob'] = (int) ($config['max_secret_blob'] ?? $limits['secret']);
+    $config['max_answer_blob'] = (int) ($config['max_answer_blob'] ?? $limits['answer']);
     return $config;
+}
+
+/**
+ * Blob sizes in base64url characters for texts up to $maxText bytes. Same
+ * formula as blobLimits() in public/js/crypto.js: padding to 256 bytes,
+ * header with salt or X-Wing ciphertext (1120 bytes), IV, GCM tag.
+ */
+function gd_blob_limits(int $maxText): array
+{
+    $padded = (int) ceil((4 + $maxText) / 256) * 256;
+    $chars = static fn (int $bytes): int => (int) ceil($bytes * 4 / 3);
+    return ['secret' => $chars(2 + 16 + 12 + $padded + 16), 'answer' => $chars(2 + 1120 + 12 + $padded + 16)];
 }
 
 function gd_dir(string $name): string
@@ -99,7 +114,13 @@ function gd_headers(): void
 
 function gd_body(): array
 {
-    $raw = file_get_contents('php://input', false, null, 0, 32768);
+    $config = gd_config();
+    // Room for the other JSON fields next to the largest blob.
+    $limit = max($config['max_secret_blob'], $config['max_answer_blob']) + 4096;
+    $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
+    if ($raw !== false && strlen($raw) > $limit) {
+        gd_fail(400, 'bad-json');
+    }
     $data = json_decode($raw === false ? '' : $raw, true, 4);
     if (!is_array($data)) {
         gd_fail(400, 'bad-json');

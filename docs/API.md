@@ -26,7 +26,7 @@ document encrypts before it sends and decrypts after it fetches.
 |---|---|
 | Entry point | `<base>/api/index.php?a=<action>`, on most servers also `<base>/api/?a=<action>` |
 | Methods | `GET` for reads, `POST` for everything that changes or consumes something |
-| Request body | JSON, `Content-Type: application/json`, at most 32 KB |
+| Request body | JSON, `Content-Type: application/json`, at most the largest blob limit plus 4096 bytes |
 | Response body | JSON, `Content-Type: application/json; charset=utf-8` |
 | Binary values | base64url without padding (`A-Z a-z 0-9 - _`) |
 | Ids | 22 base64url characters (16 random bytes), created by the server |
@@ -280,8 +280,15 @@ Withdraws a request and deletes a stored answer. Same body and token check as
 ### `info` (GET)
 
 ```json
-{"version": 1, "ttl_options": [3600, 86400, 604800], "max_secret_blob": 14000, "max_answer_blob": 15600}
+{"version": 1, "ttl_options": [3600, 86400, 604800], "max_text_bytes": 65536, "max_secret_blob": 87784, "max_answer_blob": 89256}
 ```
+
+`max_text_bytes` is the largest secret in bytes (UTF-8); clients check the
+text against it before encrypting. The blob limits follow from it: padding to
+the next multiple of 256 bytes (with the 4-byte length), plus 46 bytes for a
+secret (version, flags, salt, IV, GCM tag) or 1150 bytes for an answer
+(version, flags, X-Wing ciphertext, IV, GCM tag), in base64url characters.
+Servers before 0.4 send no `max_text_bytes` and accept 10,000 bytes.
 
 ### `challenge` (GET)
 
@@ -308,7 +315,7 @@ All blobs are base64url. Version 1 uses these building blocks:
 | Password hashing | PBKDF2-HMAC-SHA-256, 600,000 iterations, output 32 bytes, password normalized to NFKC and encoded as UTF-8 |
 | KEM | X-Wing (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem): public key 1216 bytes, secret key 32 bytes, ciphertext 1120 bytes, shared secret 32 bytes |
 
-**Padding.** Before encryption the text (UTF-8, 1 to 10,000 bytes) is framed
+**Padding.** Before encryption the text (UTF-8, 1 to `max_text_bytes` bytes) is framed
 as a 4-byte big-endian length followed by the text and filled with zero bytes
 up to the next multiple of 256 bytes.
 

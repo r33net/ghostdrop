@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="light dark">
 <title>ghostdrop: hand over secrets once</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/ghostdrop.css?v=27">
-<script src="js/boot.js?v=27"></script>
+<link rel="stylesheet" href="css/ghostdrop.css?v=28">
+<script src="js/boot.js?v=28"></script>
 </head>
 <body>
 <div class="page">
@@ -54,8 +54,11 @@
   <div id="panel-send" role="tabpanel" aria-labelledby="tab-send">
     <form id="send-form" novalidate>
       <label for="send-text" data-i18n="send.label"></label>
-      <textarea id="send-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="send.placeholder" required></textarea>
-      <p class="count" id="send-count" aria-live="polite"></p>
+      <textarea id="send-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="send.placeholder" data-file-drop required></textarea>
+      <div class="text-tools">
+        <p class="count" id="send-count" aria-live="polite"></p>
+        <label class="btn btn-quiet file-pick"><input type="file" data-file-for="send-text" hidden><span data-i18n="file.load"></span></label>
+      </div>
 
       <div class="field">
         <label for="send-label" data-i18n="send.noteLabel"></label>
@@ -311,7 +314,10 @@
     <h1 data-i18n="reveal.shownTitle"></h1>
     <div class="drop drop-secret">
       <output class="mono" id="reveal-text"></output>
-      <button type="button" class="btn" data-copy="reveal-text" data-i18n="copy"></button>
+      <div class="drop-buttons">
+        <button type="button" class="btn" data-copy="reveal-text" data-i18n="copy"></button>
+        <button type="button" class="btn btn-quiet" data-download="reveal-text" data-i18n="file.save"></button>
+      </div>
     </div>
     <p data-i18n="reveal.shownText"></p>
   </div>
@@ -343,8 +349,11 @@
     <p class="fp-line"><span data-i18n="answer.fp"></span> <span class="mono fp" id="answer-fp"></span></p>
     <form id="answer-form" novalidate>
       <label for="answer-text" data-i18n="send.label"></label>
-      <textarea id="answer-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="send.placeholder" required></textarea>
-      <p class="count" id="answer-count" aria-live="polite"></p>
+      <textarea id="answer-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="send.placeholder" data-file-drop required></textarea>
+      <div class="text-tools">
+        <p class="count" id="answer-count" aria-live="polite"></p>
+        <label class="btn btn-quiet file-pick"><input type="file" data-file-for="answer-text" hidden><span data-i18n="file.load"></span></label>
+      </div>
       <p class="notice notice-warn" id="answer-error" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary" id="answer-submit" data-i18n="answer.submit"></button>
     </form>
@@ -396,6 +405,6 @@
 
 </div>
 <script src="config.js?v=2"></script>
-<script type="module" src="js/app.js?v=27"></script>
+<script type="module" src="js/app.js?v=28"></script>
 </body>
 </html>
