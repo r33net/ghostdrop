@@ -48,17 +48,6 @@ docker compose -f compose.traefik.yml up -d
 The domain must point to the server before the start, so that Let's Encrypt
 can issue the certificate.
 
-## Tags
-
-| Tag | Meaning |
-|---|---|
-| `latest` | newest release |
-| `0.4` | newest release of the 0.4 line |
-| `0.4.1` | exactly this release |
-
-Pin a version for repeatable setups: `GHOSTDROP_IMAGE=r33net/ghostdrop:0.4.1`
-in `.env`.
-
 ## Settings
 
 | Variable | Default | Meaning |
