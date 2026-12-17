@@ -23,6 +23,13 @@ const SECRET_BLOB_MIN = 380; // base64url characters
 const ANSWER_BLOB_MIN = 1870;
 const POW_MAX_AGE = 300; // seconds a challenge stays valid
 const BODY_EXTRA = 4096; // room for the other JSON fields next to a blob
+const KEM_CIPHERTEXT_BYTES = 1120; // X-Wing ciphertext
+const CHAT_BLOB_MIN = 386; // base64url characters
+const CHAT_BLOB_MAX = 5900; // message of 4096 bytes plus overhead
+const CHAT_JOIN = 900; // seconds the second person has to join
+const CHAT_IDLE = 120; // a side that does not poll for this long ends the chat
+const CHAT_LIFE = 14400; // a chat ends after four hours at the latest
+const CHAT_QUEUE = 100; // undelivered messages per side
 // Same formula as blobLimits() in public/js/crypto.js: padding to 256 bytes,
 // header with salt or X-Wing ciphertext (1120 bytes), IV, GCM tag, base64url.
 function blobLimits(maxText) {
@@ -44,8 +51,18 @@ const ROUTES = {
   'request.answer': 'POST',
   'request.collect': 'POST',
   'request.cancel': 'POST',
+  'chat.open': 'POST',
+  'chat.get': 'GET',
+  'chat.join': 'POST',
+  'chat.poll': 'POST',
+  'chat.reveal': 'POST',
+  'chat.send': 'POST',
+  'chat.end': 'POST',
 };
-const WRITES = ['secret.create', 'request.create', 'request.answer'];
+const WRITES = ['secret.create', 'request.create', 'request.answer', 'chat.open', 'chat.join'];
+// A chat polls every second; those calls need the chat token instead of
+// counting against the rate limit.
+const UNLIMITED = ['info', 'chat.poll', 'chat.reveal', 'chat.send', 'chat.end'];
 
 const encoder = new TextEncoder();
 
@@ -156,7 +173,7 @@ function ttl(data, config) {
 async function body(request, config) {
   const text = await request.text();
   let data = null;
-  if (text.length <= Math.max(config.maxSecretBlob, config.maxAnswerBlob) + BODY_EXTRA) {
+  if (text.length <= Math.max(config.maxSecretBlob, config.maxAnswerBlob, CHAT_BLOB_MAX) + BODY_EXTRA) {
     try {
       data = JSON.parse(text);
     } catch { /* handled below */ }
@@ -223,6 +240,38 @@ async function powVerify(db, config, data) {
   if (used.meta.changes === 0) throw new Fail(400, 'pow-used');
 }
 
+function field(data, key, bytes) {
+  const value = string(data, key);
+  if (decodedLength(value) !== bytes) throw new Fail(400, `bad-${key}`);
+  return value;
+}
+
+// SQL condition for a chat that still runs, with ?2 = now.
+const CHAT_ALIVE = `exp >= ?2 AND seen_a >= ?2 - ${CHAT_IDLE}
+  AND ((thb IS NULL AND join_exp >= ?2) OR (thb IS NOT NULL AND seen_b >= ?2 - ${CHAT_IDLE}))`;
+
+/** Loads a running chat and the side the token belongs to. */
+async function chatSide(db, data, time) {
+  const chat = id(data);
+  const row = await db.prepare(`SELECT * FROM chats WHERE id = ?1 AND ${CHAT_ALIVE}`).bind(chat, time).first();
+  if (!row) {
+    await deleteChat(db, chat);
+    throw new Fail(404, 'gone');
+  }
+  const token = fromB64u(typeof data.token === 'string' ? data.token : '');
+  const hash = token === null ? '' : toB64u(await sha256(token));
+  if (equal(hash, row.tha)) return { row, side: 'a' };
+  if (row.thb !== null && equal(hash, row.thb)) return { row, side: 'b' };
+  throw new Fail(403, 'token');
+}
+
+async function deleteChat(db, chat) {
+  await db.batch([
+    db.prepare('DELETE FROM chat_messages WHERE chat = ?1').bind(chat),
+    db.prepare('DELETE FROM chats WHERE id = ?1').bind(chat),
+  ]);
+}
+
 async function tokenMatches(token, hash) {
   const bytes = fromB64u(token);
   return bytes !== null && equal(toB64u(await sha256(bytes)), hash);
@@ -233,7 +282,11 @@ async function sweep(db) {
   const time = now();
   const results = await db.batch(
     ['secrets', 'receipts', 'requests', 'answers', 'pow_used', 'rate']
-      .map((table) => db.prepare(`DELETE FROM ${table} WHERE exp < ?1`).bind(time)),
+      .map((table) => db.prepare(`DELETE FROM ${table} WHERE exp < ?1`).bind(time))
+      .concat([
+        db.prepare(`DELETE FROM chats WHERE NOT (${CHAT_ALIVE.replaceAll('?2', '?1')})`).bind(time),
+        db.prepare('DELETE FROM chat_messages WHERE chat NOT IN (SELECT id FROM chats)'),
+      ]),
   );
   return results.reduce((sum, result) => sum + result.meta.changes, 0);
 }
@@ -251,6 +304,7 @@ async function handle(action, data, db, config) {
         max_text_bytes: config.maxText,
         max_secret_blob: config.maxSecretBlob,
         max_answer_blob: config.maxAnswerBlob,
+        chat: true,
       }];
 
     case 'challenge':
@@ -382,6 +436,101 @@ async function handle(action, data, db, config) {
     }
 
     default:
+    case 'chat.open': {
+      const publicKey = field(data, 'public_key', PUBLIC_KEY_BYTES);
+      const commit = field(data, 'commit', 32);
+      const tokenHash = field(data, 'token_hash', 32);
+      await powVerify(db, config, data);
+      const chat = newId();
+      await db.prepare('INSERT INTO chats (id, exp, join_exp, pk, commit_a, tha, seen_a) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+        .bind(chat, time + CHAT_LIFE, time + CHAT_JOIN, publicKey, commit, tokenHash, time).run();
+      return [201, { id: chat, join_until: time + CHAT_JOIN }];
+    }
+
+    case 'chat.get': {
+      const row = await db.prepare(`SELECT pk, commit_a, thb FROM chats WHERE id = ?1 AND ${CHAT_ALIVE}`).bind(id(data), time).first();
+      if (!row) return [200, { exists: false }];
+      return [200, { exists: true, joined: row.thb !== null, public_key: row.pk, commit: row.commit_a }];
+    }
+
+    case 'chat.join': {
+      const chat = id(data);
+      const cipherText = field(data, 'ciphertext', KEM_CIPHERTEXT_BYTES);
+      const nonce = field(data, 'nonce', 32);
+      const tokenHash = field(data, 'token_hash', 32);
+      await powVerify(db, config, data);
+      const row = await db.prepare(`UPDATE chats SET thb = ?3, ct = ?4, nb = ?5, seen_b = ?2
+        WHERE id = ?1 AND thb IS NULL AND ${CHAT_ALIVE} RETURNING id`).bind(chat, time, tokenHash, cipherText, nonce).first();
+      if (!row) {
+        const exists = await db.prepare(`SELECT 1 AS found FROM chats WHERE id = ?1 AND ${CHAT_ALIVE}`).bind(chat, time).first();
+        throw exists ? new Fail(409, 'joined') : new Fail(404, 'gone');
+      }
+      return [201, { ok: true }];
+    }
+
+    case 'chat.poll': {
+      const ack = data.ack ?? 0;
+      if (!Number.isInteger(ack) || ack < 0) throw new Fail(400, 'bad-ack');
+      const { row, side } = await chatSide(db, data, time);
+      const peer = side === 'a' ? 'b' : 'a';
+      // Writing on every poll would cost a database write per second and
+      // side; every 5 seconds is plenty for the idle check.
+      const statements = [];
+      if (row[`seen_${side}`] <= time - 5) {
+        statements.push(db.prepare(`UPDATE chats SET seen_${side} = ?2 WHERE id = ?1`).bind(row.id, time));
+      }
+      if (ack > 0) {
+        statements.push(db.prepare('DELETE FROM chat_messages WHERE chat = ?1 AND sender = ?2 AND seq <= ?3').bind(row.id, peer, ack));
+      }
+      if (statements.length > 0) await db.batch(statements);
+      const { results } = await db.prepare('SELECT seq, blob FROM chat_messages WHERE chat = ?1 AND sender = ?2 ORDER BY seq')
+        .bind(row.id, peer).all();
+      const reply = { status: row.thb === null ? 'waiting' : 'joined', messages: results };
+      if (side === 'a' && row.thb !== null) Object.assign(reply, { ciphertext: row.ct, nonce: row.nb });
+      if (side === 'b' && row.na !== null) reply.nonce = row.na;
+      return [200, reply];
+    }
+
+    case 'chat.reveal': {
+      const nonce = field(data, 'nonce', 32);
+      const { row, side } = await chatSide(db, data, time);
+      if (side !== 'a' || row.thb === null) throw new Fail(409, 'state');
+      if (row.na !== null) return [200, { ok: true }];
+      if (!equal(toB64u(await sha256(fromB64u(nonce))), row.commit_a)) throw new Fail(400, 'bad-nonce');
+      await db.prepare('UPDATE chats SET na = ?2 WHERE id = ?1 AND na IS NULL').bind(row.id, nonce).run();
+      return [200, { ok: true }];
+    }
+
+    case 'chat.send': {
+      const seq = data.seq;
+      if (!Number.isInteger(seq) || seq < 1) throw new Fail(400, 'bad-seq');
+      const value = blob(data, CHAT_BLOB_MIN, CHAT_BLOB_MAX);
+      const { row, side } = await chatSide(db, data, time);
+      if (row.na === null) throw new Fail(409, 'state');
+      const queued = await db.prepare('SELECT COUNT(*) AS n FROM chat_messages WHERE chat = ?1 AND sender = ?2').bind(row.id, side).first();
+      if (queued.n >= CHAT_QUEUE) throw new Fail(429, 'queue-full');
+      // The counter only moves on if seq is the next number; a repeat or a
+      // gap changes no row and the message is not stored.
+      const [moved] = await db.batch([
+        db.prepare(`UPDATE chats SET sent_${side} = ?2, seen_${side} = ?3 WHERE id = ?1 AND sent_${side} = ?2 - 1`).bind(row.id, seq, time),
+        db.prepare(`INSERT INTO chat_messages (chat, sender, seq, blob)
+          SELECT ?1, ?2, ?3, ?4 WHERE (SELECT sent_${side} FROM chats WHERE id = ?1) = ?3
+          ON CONFLICT DO NOTHING`).bind(row.id, side, seq, value),
+      ]);
+      if (moved.meta.changes === 0) {
+        // The same message again, after a lost reply: it is stored already.
+        if (row[`sent_${side}`] === seq) return [200, { ok: true }];
+        throw new Fail(409, 'seq');
+      }
+      return [201, { ok: true }];
+    }
+
+    case 'chat.end': {
+      const { row } = await chatSide(db, data, time);
+      await deleteChat(db, row.id);
+      return [200, { ok: true }];
+    }
+
       throw new Fail(404, 'unknown-action');
   }
 }
@@ -427,7 +576,7 @@ async function api(request, env) {
     if (ROUTES[action] !== request.method) throw new Fail(405, 'method', { Allow: `${ROUTES[action]}, OPTIONS` });
 
     // 'info' is static and as cheap as a file, and health checks poll it.
-    if (action !== 'info') {
+    if (!UNLIMITED.includes(action)) {
       const name = WRITES.includes(action) ? 'write' : 'read';
       await rateLimit(env.DB, request, config.rateLimits[name], name);
     }

@@ -16,6 +16,7 @@ document encrypts before it sends and decrypts after it fetches.
 - [Proof of work](#proof-of-work)
 - [Send mode](#send-mode): `secret.create`, `secret.status`, `secret.take`, `secret.receipt`, `secret.revoke`
 - [Request mode](#request-mode): `request.create`, `request.get`, `request.answer`, `request.collect`, `request.cancel`
+- [Chat](#chat): `chat.open`, `chat.get`, `chat.join`, `chat.poll`, `chat.reveal`, `chat.send`, `chat.end`
 - [Other endpoints](#other-endpoints): `info`, `challenge`
 - [Links](#links)
 - [Blob formats](#blob-formats)
@@ -31,7 +32,7 @@ document encrypts before it sends and decrypts after it fetches.
 | Binary values | base64url without padding (`A-Z a-z 0-9 - _`) |
 | Ids | 22 base64url characters (16 random bytes), created by the server |
 | Times | Unix time in seconds |
-| Authentication | none; ids are unguessable, collecting an answer needs the request token |
+| Authentication | none; ids are unguessable, collecting an answer needs the request token, chat calls need the chat token |
 | Caching | every response carries `Cache-Control: no-store` |
 
 Browsers on other origins may call the API only if the operator listed the
@@ -275,6 +276,92 @@ request no longer exists.
 Withdraws a request and deletes a stored answer. Same body and token check as
 `request.collect`. Response `200`: `{"ok": true}`.
 
+## Chat
+
+Two people, A and B, online at the same time. A starts the chat, B joins
+through the link, both compare a six-digit check code, then they exchange
+messages. Both sides poll `chat.poll` about once a second. The server
+forwards opaque values and deletes each message once the receiver
+acknowledges it.
+
+Limits on the server:
+
+| | |
+|---|---|
+| Join window | 900 seconds after `chat.open` |
+| Idle | a side that has not called `chat.poll`, `chat.send` or `chat.join` for 120 seconds ends the chat |
+| Lifetime | 14,400 seconds after `chat.open` |
+| Queue | 100 undelivered messages per side |
+| Message blob | 386 to 5900 base64url characters |
+
+When any limit ends the chat, the server deletes it; further calls answer
+`404 gone`. `chat.poll`, `chat.reveal`, `chat.send` and `chat.end` need the
+token of A or B and do not count against the rate limit; `chat.open` and
+`chat.join` count as writes and need a proof of work.
+
+### `chat.open` (POST)
+
+| Field | |
+|---|---|
+| `public_key` | A's X-Wing public key, 1216 bytes |
+| `commit` | SHA-256 of A's 32-byte random value `nA` |
+| `token_hash` | SHA-256 of A's 32-byte token |
+| `pow` | proof of work |
+
+`201 {"id": "…", "join_until": 1797370000}`
+
+### `chat.get` (GET)
+
+`?id=…` → `{"exists": true, "joined": false, "public_key": "…", "commit": "…"}`
+or `{"exists": false}`. B checks `public_key` against the fingerprint in the
+link before joining.
+
+### `chat.join` (POST)
+
+| Field | |
+|---|---|
+| `id` | chat id |
+| `ciphertext` | X-Wing ciphertext to A's public key, 1120 bytes |
+| `nonce` | B's 32-byte random value `nB` |
+| `token_hash` | SHA-256 of B's 32-byte token |
+| `pow` | proof of work |
+
+`201 {"ok": true}`. Works once: a second join gets `409 joined`.
+
+### `chat.poll` (POST)
+
+| Field | |
+|---|---|
+| `id`, `token` | chat id and the caller's token |
+| `ack` | highest message number received from the other side so far, 0 at first |
+
+```json
+{"status": "joined", "ciphertext": "…", "nonce": "…", "messages": [{"seq": 1, "blob": "…"}]}
+```
+
+`status` is `waiting` until B has joined, then `joined`. A gets `ciphertext`
+and `nonce` (= `nB`) once B has joined. B gets `nonce` (= `nA`) once A has
+called `chat.reveal`. `messages` lists the other side's messages above `ack`;
+the server deletes those up to `ack`.
+
+### `chat.reveal` (POST)
+
+`{"id", "token", "nonce"}` from A, after B has joined. `nonce` is `nA`; the
+server checks it against `commit` (`400 bad-nonce`). Only A may call it
+(`409 state`). B checks it against `commit` too.
+
+### `chat.send` (POST)
+
+`{"id", "token", "seq", "blob"}`. `seq` starts at 1 and goes up by one per
+side. Allowed after `chat.reveal`. `201` stores the message; the same `seq`
+again answers `200` and stores nothing, any other number `409 seq`. A full
+queue answers `429 queue-full`.
+
+### `chat.end` (POST)
+
+`{"id", "token"}` from either side deletes the chat and all messages. Pages
+send it with `navigator.sendBeacon` when they close.
+
 ## Other endpoints
 
 ### `info` (GET)
@@ -300,6 +387,7 @@ See [Proof of work](#proof-of-work).
 |---|---|---|
 | Send | `https://host/path/#s/<id>/<key>` | `key`: the 32-byte link key, base64url (43 characters) |
 | Request | `https://host/path/#r/<id>/<fingerprint>` | `fingerprint`: first 16 bytes of SHA-256 over the public key, base64url (22 characters) |
+| Chat | `https://host/path/#c/<id>/<fingerprint>` | as for a request, over A's public key |
 
 The part after `#` never reaches the server. A client that takes such a link
 must not send `key` anywhere.
@@ -346,6 +434,34 @@ up to the next multiple of 256 bytes.
 
 - AES key: `HKDF(ikm = KEM shared secret, salt = SHA-256(public key), info = "ghostdrop/1/answer")`.
 - Additional authenticated data: the two header bytes.
+
+**Chat keys and check code**
+
+- `salt = SHA-256("ghostdrop/1/chat" | public key | ciphertext | nA | nB)`
+- 64 bytes from `HKDF(ikm = KEM shared secret, salt, info = "ghostdrop/1/chat")`:
+  the first 32 are the AES key for messages from A to B, the last 32 for B to A.
+- Check code: the first 4 bytes of `SHA-256("ghostdrop/1/chat-code" | salt)`
+  as a big-endian number, modulo 1,000,000, as six digits.
+
+A reveals `nA` only after B's `ciphertext` and `nB` are on the server, and B
+checks `nA` against the commitment. Neither side, and nobody in between, can
+pick values that lead to a chosen check code.
+
+**Chat message blob**
+
+| Bytes | Content |
+|---|---|
+| 1 | version, `0x01` |
+| 4 | `seq`, big-endian |
+| 12 | IV |
+| rest | AES-256-GCM ciphertext and tag of the padded plain text |
+
+- Plain text: one type byte as the first character (`0x01` text, `0x02`
+  check code confirmed) followed by the message, at most 4096 bytes, padded
+  as above.
+- Additional authenticated data: the five header bytes followed by the
+  sender, `a` or `b` in ASCII.
+- The receiver accepts only `seq` = last received + 1.
 
 The reference implementation is `public/js/crypto.js`. It runs unchanged in
 Node.js 22, which makes it a starting point for clients outside the browser.

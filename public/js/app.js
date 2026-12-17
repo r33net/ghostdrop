@@ -3,6 +3,7 @@
 //                     (#send, #request and #status pick the tab)
 //   #s/<id>/<key>     recipient of a one-time link
 //   #r/<id>/<fp>      sender answering a request
+//   #c/<id>/<fp>      second person joining a chat (#chat picks the tab)
 
 import * as gd from './crypto.js';
 import { api, ApiError } from './api.js';
@@ -25,6 +26,12 @@ const opened = [];            // answers opened in this session: { entry, text, 
 const sentStatuses = new Map(); // secret id -> { status: waiting | read | expired | gone | unknown, at }
 const volatileSent = [];      // sent list for this page view when the browser blocks storage
 const storageOk = store.available();
+const CHAT_POLL_MS = 1000;
+const CHAT_OFFLINE_LIMIT = 110; // seconds without the server before we give up; the server allows 120
+let chat = null;              // the running chat, see startChat() and onJoinChat()
+let chatEnded = null;         // reason key of the last ended chat, for a language switch
+// The page title without the "(2) " count of unread chat messages.
+const baseTitle = () => document.title.replace(/^\(\d+\) /, '');
 
 // ------------------------------------------------------------------ helpers
 
@@ -89,8 +96,9 @@ async function copyText(button, text) {
 }
 
 function showView(name) {
-  for (const view of ['home', 'reveal', 'answer']) $(`view-${view}`).hidden = view !== name;
-  $('back').hidden = name === 'home';
+  for (const view of ['home', 'reveal', 'answer', 'chat']) $(`view-${view}`).hidden = view !== name;
+  // Leaving a running chat by this link would end it; "End" does that on purpose.
+  $('back').hidden = name === 'home' || (name === 'chat' && chat !== null);
 }
 
 function setState(view, state) {
@@ -172,7 +180,7 @@ function renderTtlSelects() {
 
 function selectTab(name) {
   activeTab = name;
-  for (const tab of ['send', 'request', 'status']) {
+  for (const tab of ['send', 'request', 'chat', 'status']) {
     $(`tab-${tab}`).setAttribute('aria-selected', String(tab === name));
     $(`panel-${tab}`).hidden = tab !== name;
   }
@@ -676,6 +684,317 @@ async function onAnswer(event) {
   setState('answer', 'done');
 }
 
+
+// --------------------------------------------------------------------- chat
+//
+// Both pages ask the server for news every second. The server keeps each
+// message only until the other side has fetched it. Keys and messages live
+// in this page only; closing it ends the chat.
+
+function chatLink(id, fp) {
+  return `${pageUrl()}#c/${id}/${fp}`;
+}
+
+function renderChatInvite() {
+  if (!chat || chat.role !== 'a') return;
+  $('chat-link').textContent = chat.link;
+  $('chat-join-until').textContent = t('chat.joinUntil', { date: formatDate(chat.joinUntil) });
+  renderShare('chat', chat.link, t('share.chatSubject'), t('share.chatText', { date: formatDate(chat.joinUntil) }));
+}
+
+function renderChatEnded() {
+  if (chatEnded) $('chat-ended-text').textContent = t(`chat.reason.${chatEnded}`);
+}
+
+async function startChat() {
+  const error = $('chat-start-error');
+  showMessage(error, '');
+  try {
+    await busy($('chat-start'), 'chat.starting', async () => {
+      const keys = gd.newChat();
+      const { id, join_until: joinUntil } = await api.openChat(keys.publicKey, keys.commit, keys.tokenHash);
+      chat = newChatState('a', id, keys);
+      chat.joinUntil = joinUntil;
+      chat.link = chatLink(id, keys.fingerprint);
+    });
+  } catch (e) {
+    showMessage(error, describe(e));
+    return;
+  }
+  chatEnded = null;
+  showView('chat');
+  renderChatInvite();
+  setState('chat', 'invite');
+  pollChat();
+}
+
+function newChatState(role, id, keys) {
+  return {
+    role, id, keys,
+    token: keys.token,
+    session: null,       // keys for messages, once both nonces are known
+    ack: 0,              // last message number received
+    confirmed: false,    // this side pressed "Code matches"
+    peerConfirmed: false,
+    waiting: [],         // messages that arrived before both confirmed
+    timer: null,
+    lastContact: Date.now(),
+    sending: Promise.resolve(),
+    unread: 0,
+  };
+}
+
+async function startJoinChat(id, fp) {
+  showView('chat');
+  if (chat) return;
+  if (!ID_RE.test(id || '') || !ID_RE.test(fp || '')) {
+    setState('chat', 'badlink');
+    return;
+  }
+  setState('chat', 'checking');
+  try {
+    const info = await api.getChat(id);
+    if (!info.exists) {
+      setState('chat', 'gone');
+      return;
+    }
+    if (info.joined) {
+      setState('chat', 'taken');
+      return;
+    }
+    let matches = false;
+    try {
+      matches = gd.fingerprint(gd.fromB64u(info.public_key)) === fp;
+    } catch { /* treated as mismatch */ }
+    if (!matches) {
+      setState('chat', 'mismatch');
+      return;
+    }
+    // Joining waits for a click: mail scanners and link previews that load
+    // the page must not use the link up.
+    $('chat-join').onclick = () => onJoinChat(id, fp, info);
+    setState('chat', 'join');
+  } catch (e) {
+    showError('chat', describe(e), () => startJoinChat(id, fp));
+  }
+}
+
+async function onJoinChat(id, fp, info) {
+  const error = $('chat-join-error');
+  showMessage(error, '');
+  let keys;
+  try {
+    await busy($('chat-join'), 'chat.joining', async () => {
+      keys = gd.joinChat(info.public_key, info.commit, fp);
+      await api.joinChat(id, keys.cipherText, keys.nonce, keys.tokenHash);
+    });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) setState('chat', 'taken');
+    else if (e instanceof ApiError && e.status === 404) setState('chat', 'gone');
+    else if (e instanceof gd.CryptoError && e.code === 'fingerprint') setState('chat', 'mismatch');
+    else showMessage(error, describe(e));
+    return;
+  }
+  // The link is used up; take it out of the address bar and history.
+  history.replaceState(null, '', location.pathname + location.search);
+  chatEnded = null;
+  chat = newChatState('b', id, keys);
+  setState('chat', 'connecting');
+  pollChat();
+}
+
+function pollChat() {
+  if (!chat) return;
+  clearTimeout(chat.timer);
+  chat.timer = setTimeout(pollOnce, CHAT_POLL_MS);
+}
+
+async function pollOnce() {
+  const current = chat;
+  if (!current) return;
+  let reply;
+  try {
+    reply = await api.pollChat(current.id, current.token, current.ack);
+  } catch (e) {
+    if (chat !== current) return;
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
+      endChat(current.session ? 'peer' : (current.role === 'a' ? 'nojoin' : 'peer'), false);
+      return;
+    }
+    const offline = (Date.now() - current.lastContact) / 1000;
+    if (offline > CHAT_OFFLINE_LIMIT) {
+      endChat('offline', true);
+      return;
+    }
+    $('chat-offline').hidden = false;
+    pollChat();
+    return;
+  }
+  if (chat !== current) return;
+  current.lastContact = Date.now();
+  $('chat-offline').hidden = true;
+  try {
+    await handlePoll(current, reply);
+  } catch (e) {
+    if (chat !== current) return;
+    if (e instanceof gd.CryptoError) {
+      endChat(e.code === 'commit' ? 'mismatch' : 'broken', true);
+      return;
+    }
+    // Server trouble while revealing: try again with the next poll.
+  }
+  if (chat === current) pollChat();
+}
+
+async function handlePoll(current, reply) {
+  if (!current.session) {
+    if (current.role === 'a' && reply.status === 'joined' && reply.ciphertext) {
+      setState('chat', 'connecting');
+      gd.acceptChat(current.keys, reply.ciphertext, reply.nonce);
+      await api.revealChat(current.id, current.token, current.keys.nonce);
+      current.session = await gd.chatSession(current.keys);
+      showVerify(current);
+    } else if (current.role === 'b' && reply.nonce) {
+      gd.revealChat(current.keys, reply.nonce);
+      current.session = await gd.chatSession(current.keys);
+      showVerify(current);
+    }
+    if (!current.session) return;
+  }
+  for (const message of reply.messages || []) {
+    if (message.seq <= current.session.received) continue;
+    const opened = await gd.openChat(current.session, message.blob);
+    current.ack = opened.seq;
+    if (opened.type === gd.CHAT_CONFIRM) {
+      current.peerConfirmed = true;
+    } else if (opened.type === gd.CHAT_TEXT) {
+      if (current.confirmed && current.peerConfirmed) addChatMessage('peer', opened.text);
+      else current.waiting.push(opened.text);
+    }
+  }
+  maybeOpenChat(current);
+}
+
+function showVerify(current) {
+  current.keys = null;
+  $('chat-code').textContent = current.session.code;
+  $('chat-code-small').textContent = current.session.code;
+  $('chat-verify-actions').hidden = false;
+  $('chat-confirm-wait').hidden = true;
+  setState('chat', 'verify');
+}
+
+async function onChatConfirm() {
+  const current = chat;
+  if (!current || !current.session || current.confirmed) return;
+  current.confirmed = true;
+  $('chat-verify-actions').hidden = true;
+  $('chat-confirm-wait').hidden = false;
+  try {
+    await sendChatMessage(current, gd.CHAT_CONFIRM, '');
+  } catch {
+    endChat('offline', true);
+    return;
+  }
+  maybeOpenChat(current);
+}
+
+function maybeOpenChat(current) {
+  if (!current.confirmed || !current.peerConfirmed || current.isOpen) return;
+  current.isOpen = true;
+  $('chat-log').replaceChildren();
+  setState('chat', 'open');
+  for (const text of current.waiting.splice(0)) addChatMessage('peer', text);
+  $('chat-text').focus();
+}
+
+/** Messages go out one after the other, so their numbers stay in order. */
+function sendChatMessage(current, type, text) {
+  const job = current.sending.then(async () => {
+    const { seq, blob } = await gd.sealChat(current.session, type, text);
+    // A lost reply is safe to repeat: the server knows the number already.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await api.sendChat(current.id, current.token, seq, blob);
+        return;
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 0 || attempt >= 4) throw e;
+        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+      }
+    }
+  });
+  current.sending = job.catch(() => {});
+  return job;
+}
+
+function addChatMessage(from, text) {
+  const time = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' });
+  const body = el('p', { class: 'chat-text', text });
+  const meta = el('span', { class: 'chat-meta' }, [`${t(from === 'me' ? 'chat.me' : 'chat.peer')} · ${time}`]);
+  const copy = el('button', { type: 'button', class: 'btn btn-quiet chat-copy', 'data-i18n': 'copy', text: t('copy') });
+  copy.addEventListener('click', () => copyText(copy, text));
+  const item = el('li', { class: `chat-msg chat-${from}` }, [meta, body, copy]);
+  $('chat-log').append(item);
+  item.scrollIntoView({ block: 'nearest' });
+  if (from === 'peer' && document.hidden && chat) {
+    chat.unread += 1;
+    document.title = `(${chat.unread}) ${baseTitle()}`;
+  }
+  return item;
+}
+
+async function onChatSend(event) {
+  event.preventDefault();
+  const current = chat;
+  if (!current || !current.isOpen) return;
+  const area = $('chat-text');
+  const text = area.value;
+  const error = $('chat-error');
+  showMessage(error, '');
+  if (text.trim() === '') return;
+  if (gd.textByteLength(text) > gd.MAX_CHAT_BYTES) {
+    showMessage(error, t('chat.tooLong', { max: formatNumber(gd.MAX_CHAT_BYTES) }));
+    return;
+  }
+  area.value = '';
+  const item = addChatMessage('me', text);
+  item.classList.add('chat-pending');
+  try {
+    await sendChatMessage(current, gd.CHAT_TEXT, text);
+    item.classList.remove('chat-pending');
+  } catch (e) {
+    if (chat !== current) return;
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
+      endChat('peer', false);
+      return;
+    }
+    item.classList.add('chat-failed');
+    item.querySelector('.chat-meta').append(` · ${t('chat.failed')}`);
+    showMessage(error, describe(e));
+  }
+}
+
+function endChat(reason, tellServer) {
+  const current = chat;
+  if (!current) return;
+  chat = null;
+  clearTimeout(current.timer);
+  if (tellServer) api.endChat(current.id, current.token).catch(() => {});
+  current.session = null;
+  current.keys = null;
+  current.waiting.length = 0;
+  $('chat-log').replaceChildren();
+  $('chat-text').value = '';
+  $('chat-code').textContent = '';
+  $('chat-code-small').textContent = '';
+  $('chat-link').textContent = '';
+  document.title = baseTitle();
+  chatEnded = reason;
+  renderChatEnded();
+  showView('chat');
+  setState('chat', 'ended');
+}
+
 // ------------------------------------------------------------------ routing
 
 function route() {
@@ -684,9 +1003,14 @@ function route() {
     startReveal(first, second);
   } else if (kind === 'r') {
     startAnswer(first, second);
+  } else if (kind === 'c') {
+    startJoinChat(first, second);
+  } else if (chat) {
+    // A running chat stays on screen; "End" or closing the page ends it.
+    showView('chat');
   } else {
     showView('home');
-    selectTab(['send', 'request', 'status'].includes(kind) ? kind : activeTab);
+    selectTab(['send', 'request', 'chat', 'status'].includes(kind) ? kind : activeTab);
   }
 }
 
@@ -699,6 +1023,8 @@ function renderAll() {
   renderSent();
   renderRequestResult();
   renderList();
+  renderChatInvite();
+  renderChatEnded();
 }
 
 function init() {
@@ -711,7 +1037,37 @@ function init() {
 
   $('tab-send').addEventListener('click', () => selectTab('send'));
   $('tab-request').addEventListener('click', () => selectTab('request'));
+  $('tab-chat').addEventListener('click', () => selectTab('chat'));
   $('tab-status').addEventListener('click', () => selectTab('status'));
+  $('chat-start').addEventListener('click', startChat);
+  $('chat-again').addEventListener('click', () => {
+    history.replaceState(null, '', `${location.pathname}${location.search}#chat`);
+    showView('home');
+    selectTab('chat');
+    $('chat-start').focus();
+  });
+  $('chat-confirm').addEventListener('click', onChatConfirm);
+  $('chat-reject').addEventListener('click', () => endChat('mismatch', true));
+  $('chat-form').addEventListener('submit', onChatSend);
+  $('chat-text').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      $('chat-form').requestSubmit();
+    }
+  });
+  for (const button of document.querySelectorAll('[data-chat-end]')) {
+    button.addEventListener('click', () => endChat('self', true));
+  }
+  // Closing or reloading the page ends the chat: the keys are gone with it.
+  window.addEventListener('pagehide', () => {
+    if (chat) api.endChatBeacon(chat.id, chat.token);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && chat) {
+      chat.unread = 0;
+      document.title = baseTitle();
+    }
+  });
   for (const button of document.querySelectorAll('[data-goto-status]')) button.addEventListener('click', gotoStatus);
   $('send-form').addEventListener('submit', onSend);
   $('send-text').addEventListener('input', () => renderCount($('send-text'), $('send-count')));

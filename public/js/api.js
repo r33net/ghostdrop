@@ -64,4 +64,19 @@ export const api = {
   answerRequest: (id, blob) => write('request.answer', { id, blob }),
   collectAnswer: (id, token) => call('request.collect', { method: 'POST', body: { id, token } }),
   cancelRequest: (id, token) => call('request.cancel', { method: 'POST', body: { id, token } }),
+  openChat: (publicKey, commit, tokenHash) =>
+    write('chat.open', { public_key: publicKey, commit, token_hash: tokenHash }),
+  getChat: (id) => call('chat.get', { params: { id } }),
+  joinChat: (id, cipherText, nonce, tokenHash) =>
+    write('chat.join', { id, ciphertext: cipherText, nonce, token_hash: tokenHash }),
+  pollChat: (id, token, ack) => call('chat.poll', { method: 'POST', body: { id, token, ack } }),
+  revealChat: (id, token, nonce) => call('chat.reveal', { method: 'POST', body: { id, token, nonce } }),
+  sendChat: (id, token, seq, blob) => call('chat.send', { method: 'POST', body: { id, token, seq, blob } }),
+  endChat: (id, token) => call('chat.end', { method: 'POST', body: { id, token } }),
+  /** For closing the page: the browser still sends this after the page is gone. */
+  endChatBeacon(id, token) {
+    const url = base();
+    url.searchParams.set('a', 'chat.end');
+    return navigator.sendBeacon(url, new Blob([JSON.stringify({ id, token })], { type: 'application/json' }));
+  },
 };

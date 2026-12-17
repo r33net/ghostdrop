@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../public/js/crypto.js';
 import * as pow from '../public/js/pow.js';
@@ -138,4 +138,58 @@ test('size limit: blobLimits fits the largest text exactly and setMaxTextBytes c
   }
   c.setMaxTextBytes(c.DEFAULT_MAX_TEXT_BYTES);
   assert.equal(c.MAX_TEXT_BYTES, 65536);
+});
+
+describe('chat', () => {
+  async function pair() {
+    const a = c.newChat();
+    const b = c.joinChat(a.publicKey, a.commit, a.fingerprint);
+    c.acceptChat(a, b.cipherText, b.nonce);
+    c.revealChat(b, a.nonce);
+    return [await c.chatSession(a), await c.chatSession(b)];
+  }
+
+  test('both sides get the same check code and keys', async () => {
+    const [a, b] = await pair();
+    assert.match(a.code, /^\d{3} \d{3}$/);
+    assert.equal(a.code, b.code);
+    const m = await c.sealChat(a, c.CHAT_TEXT, 'Grüße 👋');
+    assert.deepEqual(await c.openChat(b, m.blob), { seq: 1, type: c.CHAT_TEXT, text: 'Grüße 👋' });
+    const r = await c.sealChat(b, c.CHAT_CONFIRM);
+    assert.equal((await c.openChat(a, r.blob)).type, c.CHAT_CONFIRM);
+  });
+
+  test('refuses repeats, gaps and reflected messages', async () => {
+    const [a, b] = await pair();
+    const first = await c.sealChat(a, c.CHAT_TEXT, 'eins');
+    const second = await c.sealChat(a, c.CHAT_TEXT, 'zwei');
+    await assert.rejects(c.openChat(b, second.blob), { code: 'order' });
+    await c.openChat(b, first.blob);
+    await assert.rejects(c.openChat(b, first.blob), { code: 'order' });
+    // b's own first message has the number b expects next from a, so only
+    // the direction in the additional data stops it.
+    const [p, q] = await pair();
+    const own = await c.sealChat(q, c.CHAT_TEXT, 'x');
+    await assert.rejects(c.openChat(q, own.blob), { code: 'key' });
+    void p;
+    await assert.rejects(c.sealChat(a, c.CHAT_TEXT, 'x'.repeat(c.MAX_CHAT_BYTES + 1)), { code: 'too-long' });
+  });
+
+  test('a swapped key or a broken commitment is refused', () => {
+    const a = c.newChat();
+    assert.throws(() => c.joinChat(c.newChat().publicKey, a.commit, a.fingerprint), { code: 'fingerprint' });
+    const b = c.joinChat(a.publicKey, a.commit, a.fingerprint);
+    assert.throws(() => c.revealChat(b, c.newChat().nonce), { code: 'commit' });
+  });
+
+  test('someone in between gets different check codes', async () => {
+    const a = c.newChat();
+    const x = c.newChat();
+    const xa = c.joinChat(a.publicKey, a.commit, a.fingerprint);
+    c.acceptChat(a, xa.cipherText, xa.nonce);
+    const b = c.joinChat(x.publicKey, x.commit, x.fingerprint);
+    c.acceptChat(x, b.cipherText, b.nonce);
+    c.revealChat(b, x.nonce);
+    assert.notEqual((await c.chatSession(a)).code, (await c.chatSession(b)).code);
+  });
 });
