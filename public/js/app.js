@@ -799,6 +799,7 @@ async function onJoinChat(id, fp, info) {
   history.replaceState(null, '', location.pathname + location.search);
   chatEnded = null;
   chat = newChatState('b', id, keys);
+  showView('chat');
   setState('chat', 'connecting');
   pollChat();
 }
@@ -927,15 +928,37 @@ function sendChatMessage(current, type, text) {
   return job;
 }
 
+// Links in messages are marked but not clickable: in a tool for secrets a
+// click on a foreign link is the classic way into phishing. Copy and paste
+// it if you trust it.
+const URL_RE = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
+
+function chatBody(text) {
+  const body = el('p', { class: 'chat-text' });
+  let last = 0;
+  for (const match of text.matchAll(URL_RE)) {
+    body.append(text.slice(last, match.index));
+    body.append(el('span', { class: 'chat-url', title: t('chat.linkHint'), text: match[0] }));
+    last = match.index + match[0].length;
+  }
+  body.append(text.slice(last));
+  return body;
+}
+
 function addChatMessage(from, text) {
   const time = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' });
-  const body = el('p', { class: 'chat-text', text });
   const meta = el('span', { class: 'chat-meta' }, [`${t(from === 'me' ? 'chat.me' : 'chat.peer')} · ${time}`]);
-  const copy = el('button', { type: 'button', class: 'btn btn-quiet chat-copy', 'data-i18n': 'copy', text: t('copy') });
-  copy.addEventListener('click', () => copyText(copy, text));
-  const item = el('li', { class: `chat-msg chat-${from}` }, [meta, body, copy]);
-  $('chat-log').append(item);
-  item.scrollIntoView({ block: 'nearest' });
+  if (from === 'peer') {
+    const copy = el('button', { type: 'button', class: 'chat-copy', 'data-i18n': 'copy', text: t('copy') });
+    copy.addEventListener('click', () => copyText(copy, text));
+    meta.append(' · ', copy);
+  }
+  const item = el('li', { class: `chat-msg chat-${from}` }, [meta, chatBody(text)]);
+  const log = $('chat-log');
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  log.append(item);
+  // Follow the conversation, unless someone scrolled up to read.
+  if (from === 'me' || atEnd) log.scrollTop = log.scrollHeight;
   if (from === 'peer' && document.hidden && chat) {
     chat.unread += 1;
     document.title = `(${chat.unread}) ${baseTitle()}`;
@@ -948,7 +971,8 @@ async function onChatSend(event) {
   const current = chat;
   if (!current || !current.isOpen) return;
   const area = $('chat-text');
-  const text = area.value;
+  // Pasted text often starts or ends with empty lines.
+  const text = area.value.replace(/^\s*\n|\n\s*$/g, '');
   const error = $('chat-error');
   showMessage(error, '');
   if (text.trim() === '') return;
@@ -957,6 +981,7 @@ async function onChatSend(event) {
     return;
   }
   area.value = '';
+  fitChatInput();
   const item = addChatMessage('me', text);
   item.classList.add('chat-pending');
   try {
@@ -972,6 +997,30 @@ async function onChatSend(event) {
     item.querySelector('.chat-meta').append(` · ${t('chat.failed')}`);
     showMessage(error, describe(e));
   }
+}
+
+// Phones have no Shift+Enter: there Enter makes a new line and the button sends.
+const touchKeyboard = () => window.matchMedia('(pointer: coarse)').matches;
+
+/** The input grows with the text, up to about six lines. */
+function fitChatInput() {
+  const area = $('chat-text');
+  area.style.height = 'auto';
+  area.style.height = `${Math.min(area.scrollHeight + 2, 160)}px`;
+}
+
+function toggleEmoji(open = $('chat-emoji').hidden) {
+  $('chat-emoji').hidden = !open;
+  $('chat-emoji-toggle').setAttribute('aria-expanded', String(open));
+}
+
+function insertEmoji(emoji) {
+  const area = $('chat-text');
+  const start = area.selectionStart ?? area.value.length;
+  const end = area.selectionEnd ?? start;
+  area.setRangeText(emoji, start, end, 'end');
+  fitChatInput();
+  area.focus();
 }
 
 function endChat(reason, tellServer) {
@@ -1049,8 +1098,20 @@ function init() {
   $('chat-confirm').addEventListener('click', onChatConfirm);
   $('chat-reject').addEventListener('click', () => endChat('mismatch', true));
   $('chat-form').addEventListener('submit', onChatSend);
+  $('chat-text').addEventListener('input', fitChatInput);
+  $('chat-emoji-toggle').addEventListener('click', () => toggleEmoji());
+  $('chat-emoji').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-emoji]');
+    if (button) insertEmoji(button.dataset.emoji);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('chat-emoji').hidden) toggleEmoji(false);
+  });
+  document.addEventListener('click', (event) => {
+    if (!$('chat-emoji').hidden && !event.target.closest('#chat-emoji, #chat-emoji-toggle')) toggleEmoji(false);
+  });
   $('chat-text').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !touchKeyboard()) {
       event.preventDefault();
       $('chat-form').requestSubmit();
     }

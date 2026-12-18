@@ -55,7 +55,8 @@ ghostdrop hat drei Modi:
   sechsstelligen Prüfcode, zum Beispiel am Telefon, und erst dann öffnet sich
   der Chat. Den Schlüssel tauschen die Browser mit X-Wing aus. Der Server hält
   jede Nachricht nur, bis die andere Seite sie abgeholt hat. „Beenden“ oder
-  das Schließen der Seite löscht alles.
+  das Schließen der Seite löscht alles. Links in Nachrichten sind
+  nicht anklickbar, damit der Chat kein Weg für Phishing wird.
 
 Unter **Status** siehst du alles, was du in diesem Browser gesendet oder
 angefordert hast: ob ein Link abgerufen wurde, ob eine Antwort zum Abholen
@@ -473,7 +474,8 @@ ghostdrop has three modes:
   The link works once. Then you compare a six-digit check code, on the phone
   for example, and only then does the chat open. The browsers exchange the
   key with X-Wing. The server keeps each message only until the other side
-  has fetched it. "End" or closing the page deletes everything.
+  has fetched it. "End" or closing the page deletes everything. Links in messages
+  are not clickable, so the chat does not become a way in for phishing.
 
 **Status** lists everything you sent or requested in this browser: whether a
 link has been fetched, whether an answer is waiting, and you can revoke a
