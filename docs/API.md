@@ -49,15 +49,19 @@ Errors come as an HTTP status with a JSON body `{"error": "<code>"}`.
 | Status | Code | Meaning |
 |---|---|---|
 | 400 | `bad-json` | body is not a JSON object |
-| 400 | `bad-id`, `bad-blob`, `bad-ttl`, `bad-public_key`, `bad-token_hash`, `bad-receipt_hash`, `bad-token` | a field is missing, has the wrong type or the wrong size |
+| 400 | `bad-id`, `bad-blob`, `bad-ttl`, `bad-public_key`, `bad-token_hash`, `bad-receipt_hash`, `bad-token`, `bad-commit`, `bad-ciphertext`, `bad-nonce`, `bad-seq`, `bad-ack` | a field is missing, has the wrong type or the wrong size; `bad-nonce` also when `chat.reveal` does not match the commitment |
 | 400 | `bad-pow` | proof of work missing, malformed or wrong |
 | 400 | `pow-expired` | challenge is older than 300 seconds |
 | 400 | `pow-used` | challenge has been used before |
 | 403 | `token` | wrong token for this request or receipt |
-| 404 | `gone` | secret or request does not exist: fetched, expired or withdrawn |
+| 404 | `gone` | secret, request or chat does not exist: fetched, expired, withdrawn or ended |
 | 404 | `unknown-action` | no such action |
 | 405 | `method` | wrong HTTP method, see the `Allow` header |
 | 409 | `answered` | the request already has an answer |
+| 409 | `joined` | someone has joined this chat already |
+| 409 | `state` | chat: the call does not fit the current step, for example `chat.send` before `chat.reveal` |
+| 409 | `seq` | chat: `seq` is not the next number |
+| 429 | `queue-full` | chat: 100 messages are waiting for the other side |
 | 429 | `rate-limit` | too many requests from this client this hour, see `Retry-After` (seconds); `info` is not counted |
 | 500 | `storage` | the server could not write to its data folder |
 
