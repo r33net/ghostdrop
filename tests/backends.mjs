@@ -1,5 +1,6 @@
 // Starts each backend for the API tests and gives the tests a few hooks into
-// its storage: what is stored for an id, make a secret expire, run cleanup.
+// its storage: what is stored for an id, make a secret expire or a chat go
+// quiet, run cleanup.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -58,6 +59,9 @@ function php() {
     async expireSecret(id) {
       writeFileSync(file('secrets', id), JSON.stringify({ ...read('secrets', id), exp: 1 }));
     },
+    async quietChat(id) {
+      writeFileSync(file('chats', id), JSON.stringify({ ...read('chats', id), last: 1 }));
+    },
     async cleanup() {
       const run = spawnSync('php', ['api/cleanup.php'], {
         env: { ...process.env, GHOSTDROP_CONFIG: this.config }, encoding: 'utf8',
@@ -111,6 +115,9 @@ function worker() {
     },
     async expireSecret(id) {
       sql(`UPDATE secrets SET exp = 1 WHERE id = '${id}'`);
+    },
+    async quietChat(id) {
+      sql(`UPDATE chats SET last = 1 WHERE id = '${id}'`);
     },
     async cleanup() {
       const response = await fetch(`http://127.0.0.1:${this.port}/__scheduled?cron=*/15+*+*+*+*`);

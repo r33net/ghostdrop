@@ -25,8 +25,9 @@ return [
     // browser a fraction of a second. 0 turns it off.
     'pow_bits' => 16,
 
-    // Requests per client and hour. 0 turns a limit off.
-    'rate_limits' => ['write' => 30, 'read' => 300],
+    // Requests per client and hour. 0 turns a limit off. 'chat' counts new
+    // chats on top of the write limit.
+    'rate_limits' => ['write' => 30, 'read' => 300, 'chat' => 10],
 
     // How many days after a secret's expiry the sender can still ask whether
     // it was fetched. The server keeps only the time of the fetch.

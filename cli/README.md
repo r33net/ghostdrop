@@ -2,9 +2,9 @@
 
 # ghostdrop-cli
 
-**DE:** Die Kommandozeile zu [ghostdrop.de](https://ghostdrop.de). Sie übergibt Passwörter, PSKs und API-Keys über Links, die nur einmal funktionieren. Verschlüsselt wird auf deinem Rechner, der Server speichert nur Unlesbares. Anfragen schützt X-Wing (ML-KEM-768 + X25519) auch gegen spätere Quantencomputer.
+**DE:** Die Kommandozeile zu [ghostdrop.de](https://ghostdrop.de). Sie übergibt Passwörter, PSKs und API-Keys über Links, die nur einmal funktionieren. Verschlüsselt wird auf deinem Rechner, der Server speichert nur Unlesbares. Anfragen schützt X-Wing (ML-KEM-768 + X25519) auch gegen spätere Quantencomputer. Den Chat von ghostdrop gibt es bisher nur im Browser.
 
-**EN:** The command line for [ghostdrop.de](https://ghostdrop.de). It hands over passwords, pre-shared keys and API keys through links that work only once. Your machine encrypts, the server stores ciphertext it cannot read. Requests use X-Wing (ML-KEM-768 + X25519) and stay safe against future quantum computers.
+**EN:** The command line for [ghostdrop.de](https://ghostdrop.de). It hands over passwords, pre-shared keys and API keys through links that work only once. Your machine encrypts, the server stores ciphertext it cannot read. Requests use X-Wing (ML-KEM-768 + X25519) and stay safe against future quantum computers. The ghostdrop chat is in the browser only for now.
 
 [Deutsch](#deutsch) · [English](#english) · [Doku / Docs](https://ghostdrop.de/docs/cli/) · [GitHub](https://github.com/r33net/ghostdrop) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop)
 

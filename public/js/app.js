@@ -741,6 +741,8 @@ function newChatState(role, id, keys) {
     lastContact: Date.now(),
     sending: Promise.resolve(),
     unread: 0,
+    quietLeft: null,     // seconds until the server ends a quiet chat
+    slowed: false,       // waiting out the limit of messages per minute
   };
 }
 
@@ -819,7 +821,9 @@ async function pollOnce() {
   } catch (e) {
     if (chat !== current) return;
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
-      endChat(current.session ? 'peer' : (current.role === 'a' ? 'nojoin' : 'peer'), false);
+      // The server ends a chat after ten quiet minutes; the last poll showed the clock.
+      const quiet = current.quietLeft !== null && current.quietLeft <= 5;
+      endChat(quiet ? 'quiet' : current.session ? 'peer' : (current.role === 'a' ? 'nojoin' : 'peer'), false);
       return;
     }
     const offline = (Date.now() - current.lastContact) / 1000;
@@ -834,6 +838,7 @@ async function pollOnce() {
   if (chat !== current) return;
   current.lastContact = Date.now();
   $('chat-offline').hidden = true;
+  showQuiet(current, reply.quiet_left);
   try {
     await handlePoll(current, reply);
   } catch (e) {
@@ -874,6 +879,18 @@ async function handlePoll(current, reply) {
     }
   }
   maybeOpenChat(current);
+}
+
+/** In the last minute before the quiet time runs out, a countdown shows. */
+function showQuiet(current, left) {
+  current.quietLeft = Number.isInteger(left) ? left : null;
+  const box = $('chat-quiet');
+  const show = current.quietLeft !== null && current.quietLeft <= 60;
+  box.hidden = !show;
+  if (show) {
+    const seconds = Math.max(0, current.quietLeft);
+    box.textContent = t('chat.quiet', { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` });
+  }
 }
 
 function showVerify(current) {
@@ -919,6 +936,17 @@ function sendChatMessage(current, type, text) {
         await api.sendChat(current.id, current.token, seq, blob);
         return;
       } catch (e) {
+        if (e instanceof ApiError && e.status === 429 && chat === current) {
+          // Too many messages this minute: the server stored nothing, so the
+          // same number goes out again once the minute is over.
+          current.slowed = true;
+          showMessage($('chat-error'), t('chat.slowDown'));
+          await new Promise((resolve) => setTimeout(resolve, 1000 * Math.min(60, Math.max(2, e.retryAfter || 10))));
+          if (chat !== current) throw e;
+          current.slowed = false;
+          showMessage($('chat-error'), '');
+          continue;
+        }
         if (!(e instanceof ApiError) || e.status !== 0 || attempt >= 4) throw e;
         await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
       }
@@ -974,7 +1002,8 @@ async function onChatSend(event) {
   // Pasted text often starts or ends with empty lines.
   const text = area.value.replace(/^\s*\n|\n\s*$/g, '');
   const error = $('chat-error');
-  showMessage(error, '');
+  // The slow-down note stays until the waiting messages are out.
+  if (!current.slowed) showMessage(error, '');
   if (text.trim() === '') return;
   if (gd.textByteLength(text) > gd.MAX_CHAT_BYTES) {
     showMessage(error, t('chat.tooLong', { max: formatNumber(gd.MAX_CHAT_BYTES) }));
@@ -991,6 +1020,10 @@ async function onChatSend(event) {
     if (chat !== current) return;
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
       endChat('peer', false);
+      return;
+    }
+    if (e instanceof ApiError && e.code === 'chat-full') {
+      endChat('full', true);
       return;
     }
     item.classList.add('chat-failed');

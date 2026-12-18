@@ -13,6 +13,7 @@
 //   POW_BITS         proof of work, 0 turns it off           (16)
 //   RATE_WRITE       write requests per client and hour      (30)
 //   RATE_READ        read requests per client and hour       (300)
+//   RATE_CHAT        new chats per client and hour           (10)
 //   RECEIPT_DAYS     days a read receipt outlives its secret (7)
 //   ALLOWED_ORIGINS  origins for CORS, comma separated       (none)
 
@@ -30,6 +31,9 @@ const CHAT_JOIN = 900; // seconds the second person has to join
 const CHAT_IDLE = 120; // a side that does not poll for this long ends the chat
 const CHAT_LIFE = 14400; // a chat ends after four hours at the latest
 const CHAT_QUEUE = 100; // undelivered messages per side
+const CHAT_QUIET = 600; // ten minutes without a message end the chat
+const CHAT_RATE = 30; // messages per side and minute
+const CHAT_BYTES = 2000000; // base64url characters per chat, both sides together
 // Same formula as blobLimits() in public/js/crypto.js: padding to 256 bytes,
 // header with salt or X-Wing ciphertext (1120 bytes), IV, GCM tag, base64url.
 function blobLimits(maxText) {
@@ -89,7 +93,7 @@ function settings(env) {
     maxSecretBlob: number(env.MAX_SECRET_BLOB, limits.secret),
     maxAnswerBlob: number(env.MAX_ANSWER_BLOB, limits.answer),
     powBits: number(env.POW_BITS, 16),
-    rateLimits: { write: number(env.RATE_WRITE, 30), read: number(env.RATE_READ, 300) },
+    rateLimits: { write: number(env.RATE_WRITE, 30), read: number(env.RATE_READ, 300), chat: number(env.RATE_CHAT, 10) },
     receiptDays: number(env.RECEIPT_DAYS, 7),
     allowedOrigins: list(env.ALLOWED_ORIGINS),
   };
@@ -248,7 +252,8 @@ function field(data, key, bytes) {
 
 // SQL condition for a chat that still runs, with ?2 = now.
 const CHAT_ALIVE = `exp >= ?2 AND seen_a >= ?2 - ${CHAT_IDLE}
-  AND ((thb IS NULL AND join_exp >= ?2) OR (thb IS NOT NULL AND seen_b >= ?2 - ${CHAT_IDLE}))`;
+  AND ((thb IS NULL AND join_exp >= ?2)
+    OR (thb IS NOT NULL AND seen_b >= ?2 - ${CHAT_IDLE} AND last >= ?2 - ${CHAT_QUIET}))`;
 
 /** Loads a running chat and the side the token belongs to. */
 async function chatSide(db, data, time) {
@@ -442,7 +447,7 @@ async function handle(action, data, db, config) {
       const tokenHash = field(data, 'token_hash', 32);
       await powVerify(db, config, data);
       const chat = newId();
-      await db.prepare('INSERT INTO chats (id, exp, join_exp, pk, commit_a, tha, seen_a) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+      await db.prepare('INSERT INTO chats (id, exp, join_exp, pk, commit_a, tha, seen_a, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)')
         .bind(chat, time + CHAT_LIFE, time + CHAT_JOIN, publicKey, commit, tokenHash, time).run();
       return [201, { id: chat, join_until: time + CHAT_JOIN }];
     }
@@ -459,7 +464,7 @@ async function handle(action, data, db, config) {
       const nonce = field(data, 'nonce', 32);
       const tokenHash = field(data, 'token_hash', 32);
       await powVerify(db, config, data);
-      const row = await db.prepare(`UPDATE chats SET thb = ?3, ct = ?4, nb = ?5, seen_b = ?2
+      const row = await db.prepare(`UPDATE chats SET thb = ?3, ct = ?4, nb = ?5, seen_b = ?2, last = ?2
         WHERE id = ?1 AND thb IS NULL AND ${CHAT_ALIVE} RETURNING id`).bind(chat, time, tokenHash, cipherText, nonce).first();
       if (!row) {
         const exists = await db.prepare(`SELECT 1 AS found FROM chats WHERE id = ?1 AND ${CHAT_ALIVE}`).bind(chat, time).first();
@@ -488,6 +493,7 @@ async function handle(action, data, db, config) {
       const reply = { status: row.thb === null ? 'waiting' : 'joined', messages: results };
       if (side === 'a' && row.thb !== null) Object.assign(reply, { ciphertext: row.ct, nonce: row.nb });
       if (side === 'b' && row.na !== null) reply.nonce = row.na;
+      if (row.thb !== null) reply.quiet_left = row.last + CHAT_QUIET - time;
       return [200, reply];
     }
 
@@ -497,7 +503,7 @@ async function handle(action, data, db, config) {
       if (side !== 'a' || row.thb === null) throw new Fail(409, 'state');
       if (row.na !== null) return [200, { ok: true }];
       if (!equal(toB64u(await sha256(fromB64u(nonce))), row.commit_a)) throw new Fail(400, 'bad-nonce');
-      await db.prepare('UPDATE chats SET na = ?2 WHERE id = ?1 AND na IS NULL').bind(row.id, nonce).run();
+      await db.prepare('UPDATE chats SET na = ?2, last = ?3 WHERE id = ?1 AND na IS NULL').bind(row.id, nonce, time).run();
       return [200, { ok: true }];
     }
 
@@ -507,12 +513,21 @@ async function handle(action, data, db, config) {
       const value = blob(data, CHAT_BLOB_MIN, CHAT_BLOB_MAX);
       const { row, side } = await chatSide(db, data, time);
       if (row.na === null) throw new Fail(409, 'state');
+      // The same message again, after a lost reply: it is stored already.
+      if (row[`sent_${side}`] === seq) return [200, { ok: true }];
+      if (row[`sent_${side}`] !== seq - 1) throw new Fail(409, 'seq');
       const queued = await db.prepare('SELECT COUNT(*) AS n FROM chat_messages WHERE chat = ?1 AND sender = ?2').bind(row.id, side).first();
       if (queued.n >= CHAT_QUEUE) throw new Fail(429, 'queue-full');
+      const minute = Math.floor(time / 60);
+      const count = row[`win_${side}`] === minute ? row[`cnt_${side}`] + 1 : 1;
+      if (count > CHAT_RATE) throw new Fail(429, 'slow-down', { 'Retry-After': String(60 - (time % 60)) });
+      if (row.bytes + value.length > CHAT_BYTES) throw new Fail(409, 'chat-full');
       // The counter only moves on if seq is the next number; a repeat or a
       // gap changes no row and the message is not stored.
       const [moved] = await db.batch([
-        db.prepare(`UPDATE chats SET sent_${side} = ?2, seen_${side} = ?3 WHERE id = ?1 AND sent_${side} = ?2 - 1`).bind(row.id, seq, time),
+        db.prepare(`UPDATE chats SET sent_${side} = ?2, seen_${side} = ?3, last = ?3, bytes = bytes + ?4,
+          win_${side} = ?5, cnt_${side} = ?6 WHERE id = ?1 AND sent_${side} = ?2 - 1`)
+          .bind(row.id, seq, time, value.length, minute, count),
         db.prepare(`INSERT INTO chat_messages (chat, sender, seq, blob)
           SELECT ?1, ?2, ?3, ?4 WHERE (SELECT sent_${side} FROM chats WHERE id = ?1) = ?3
           ON CONFLICT DO NOTHING`).bind(row.id, side, seq, value),
@@ -580,6 +595,8 @@ async function api(request, env) {
       const name = WRITES.includes(action) ? 'write' : 'read';
       await rateLimit(env.DB, request, config.rateLimits[name], name);
     }
+    // Few chats per client keep the server from turning into a relay.
+    if (action === 'chat.open') await rateLimit(env.DB, request, config.rateLimits.chat, 'chat');
 
     const data = request.method === 'POST' ? await body(request, config) : Object.fromEntries(url.searchParams);
     const [status, result] = await handle(action, data, env.DB, config);

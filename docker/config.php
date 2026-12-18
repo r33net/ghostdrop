@@ -16,6 +16,7 @@ return [
     'rate_limits' => [
         'write' => (int) $env('GHOSTDROP_RATE_WRITE', 30),
         'read' => (int) $env('GHOSTDROP_RATE_READ', 300),
+        'chat' => (int) $env('GHOSTDROP_RATE_CHAT', 10),
     ],
     'receipt_days' => (int) $env('GHOSTDROP_RECEIPT_DAYS', 7),
     // Apache's mod_remoteip has already put the client address into REMOTE_ADDR.

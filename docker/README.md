@@ -110,6 +110,7 @@ Alle in `.env`, alle optional außer Domain und Mail bei Traefik/nginx.
 | `GHOSTDROP_POW_BITS` | `16` | Proof of Work für schreibende Anfragen, `0` = aus |
 | `GHOSTDROP_RATE_WRITE` | `30` | schreibende Anfragen pro Client und Stunde, `0` = kein Limit |
 | `GHOSTDROP_RATE_READ` | `300` | lesende Anfragen pro Client und Stunde, `0` = kein Limit |
+| `GHOSTDROP_RATE_CHAT` | `10` | neue Chats pro Client und Stunde, `0` = kein Limit |
 | `GHOSTDROP_RECEIPT_DAYS` | `7` | so lange bleibt eine Lesebestätigung nach Ablauf abrufbar |
 | `GHOSTDROP_IMAGE` | `r33net/ghostdrop:latest` | Image, das läuft (feste Version, GHCR oder eigener Bau) |
 
@@ -296,6 +297,7 @@ All in `.env`, all optional except domain and mail for Traefik/nginx.
 | `GHOSTDROP_POW_BITS` | `16` | proof of work for write requests, `0` = off |
 | `GHOSTDROP_RATE_WRITE` | `30` | write requests per client and hour, `0` = no limit |
 | `GHOSTDROP_RATE_READ` | `300` | read requests per client and hour, `0` = no limit |
+| `GHOSTDROP_RATE_CHAT` | `10` | new chats per client and hour, `0` = no limit |
 | `GHOSTDROP_RECEIPT_DAYS` | `7` | days a read receipt stays available after expiry |
 | `GHOSTDROP_IMAGE` | `r33net/ghostdrop:latest` | image to run (fixed version, GHCR or your own build) |
 

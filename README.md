@@ -2,9 +2,9 @@
 
 # ghostdrop
 
-**DE:** Übergib ein Passwort, einen PSK oder einen API-Key über einen Link, der nur einmal funktioniert. Der Browser verschlüsselt, der Server speichert nur Unlesbares und löscht es beim ersten Abruf. Im Modus „Anfordern“ schützt X-Wing (ML-KEM-768 + X25519) die Übergabe auch gegen spätere Quantencomputer.
+**DE:** Übergib ein Passwort, einen PSK oder einen API-Key über einen Link, der nur einmal funktioniert. Der Browser verschlüsselt, der Server speichert nur Unlesbares und löscht es beim ersten Abruf. Im Modus „Anfordern“ schützt X-Wing (ML-KEM-768 + X25519) die Übergabe auch gegen spätere Quantencomputer. Für Rückfragen gibt es einen Chat zu zweit, ebenfalls mit X-Wing verschlüsselt und nach dem Beenden spurlos weg.
 
-**EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers.
+**EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers. For questions in between there is a chat for two, also encrypted with X-Wing and gone without a trace once it ends.
 
 Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.4.1 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
 
@@ -55,8 +55,9 @@ ghostdrop hat drei Modi:
   sechsstelligen Prüfcode, zum Beispiel am Telefon, und erst dann öffnet sich
   der Chat. Den Schlüssel tauschen die Browser mit X-Wing aus. Der Server hält
   jede Nachricht nur, bis die andere Seite sie abgeholt hat. „Beenden“ oder
-  das Schließen der Seite löscht alles. Links in Nachrichten sind
-  nicht anklickbar, damit der Chat kein Weg für Phishing wird.
+  das Schließen der Seite löscht alles, ebenso zehn Minuten ohne Nachricht.
+  Links in Nachrichten sind nicht anklickbar, damit der Chat kein Weg für
+  Phishing wird.
 
 Unter **Status** siehst du alles, was du in diesem Browser gesendet oder
 angefordert hast: ob ein Link abgerufen wurde, ob eine Antwort zum Abholen
@@ -172,8 +173,13 @@ Alphabet ohne verwechselbare Zeichen (kein i, l, o, 0, 1), rund 79 Bit.
    Wiederholte, ausgelassene oder zurückgespiegelte Nachrichten lehnt der
    Browser ab.
 7. Beide Seiten fragen jede Sekunde beim Server nach. Wer zwei Minuten nicht
-   fragt, beendet den Chat. Nach spätestens vier Stunden ist Schluss, auf
-   das Beitreten wartet der Server 15 Minuten.
+   fragt, beendet den Chat, ebenso zehn Minuten ohne Nachricht. In der
+   letzten Minute zeigt die Seite einen Countdown. Nach spätestens vier
+   Stunden ist Schluss, auf das Beitreten wartet der Server 15 Minuten.
+8. Damit niemand den Server als Durchreiche für eigene Programme nutzt,
+   gelten feste Grenzen: höchstens 4 KB pro Nachricht, 30 Nachrichten pro
+   Seite und Minute, rund 2 MB pro Chat und zehn neue Chats pro Client und
+   Stunde.
 
 Der Server besitzt keinen Schlüssel, mit dem sich etwas entschlüsseln ließe.
 Er schreibt keine Logs. Für die Lesebestätigung hält er den Zeitpunkt des
@@ -249,7 +255,7 @@ Schritt 3. Aus einem Klon des Repos:
 | `ttl_options` | 1 Stunde, 1 Tag, 7 Tage | wählbare Gültigkeiten in Sekunden |
 | `max_text_bytes` | 65536 | größtes Geheimnis in Bytes; die Grenzen für die gespeicherten Blobs (`max_secret_blob`, `max_answer_blob`) folgen daraus und lassen sich bei Bedarf einzeln setzen. `post_max_size` in PHP muss größer sein als der größte Blob |
 | `pow_bits` | 16 | Proof of Work für schreibende Anfragen, 0 schaltet ihn ab |
-| `rate_limits` | 30 schreibend, 300 lesend | Anfragen pro Client und Stunde, 0 schaltet ein Limit ab |
+| `rate_limits` | 30 schreibend, 300 lesend, 10 Chats | Anfragen pro Client und Stunde, 0 schaltet ein Limit ab. `chat` zählt neue Chats zusätzlich zu den schreibenden Anfragen |
 | `receipt_days` | 7 | so viele Tage nach Ablauf eines Geheimnisses bleibt die Lesebestätigung abrufbar |
 | `ip_header` | `null` | `$_SERVER`-Schlüssel mit der Client-Adresse hinter einem Reverse Proxy |
 
@@ -303,7 +309,7 @@ fragt jede Sekunde pro Seite nach, eine Stunde Chat zu zweit sind also rund
 Eine eigene Domain trägst du unter `routes` in `worker/wrangler.jsonc` ein.
 Die Einstellungen stehen dort unter `vars` und entsprechen denen des
 PHP-Backends: `TTL_OPTIONS`, `MAX_SECRET_BLOB`, `MAX_ANSWER_BLOB`, `POW_BITS`,
-`RATE_WRITE`, `RATE_READ`, `RECEIPT_DAYS`, `ALLOWED_ORIGINS`. Abgelaufene
+`RATE_WRITE`, `RATE_READ`, `RATE_CHAT`, `RECEIPT_DAYS`, `ALLOWED_ORIGINS`. Abgelaufene
 Einträge entfernt ein Cron-Trigger alle 15 Minuten.
 
 Nach einem Update mit neuer Datei unter `worker/migrations/` führst du
@@ -476,6 +482,7 @@ ghostdrop has three modes:
   key with X-Wing. The server keeps each message only until the other side
   has fetched it. "End" or closing the page deletes everything. Links in messages
   are not clickable, so the chat does not become a way in for phishing.
+  Ten minutes without a message end the chat as well.
 
 **Status** lists everything you sent or requested in this browser: whether a
 link has been fetched, whether an answer is waiting, and you can revoke a
@@ -585,8 +592,12 @@ without look-alike characters (no i, l, o, 0, 1), about 79 bits.
 6. Messages are encrypted with AES-256-GCM and numbered in order. The browser
    refuses repeated, skipped or reflected messages.
 7. Both sides poll the server every second. A side that does not poll for two
-   minutes ends the chat. A chat ends after four hours at the latest; the
-   server waits 15 minutes for the second person to join.
+   minutes ends the chat, and so do ten minutes without a message. In the
+   last minute the page shows a countdown. A chat ends after four hours at
+   the latest; the server waits 15 minutes for the second person to join.
+8. So that nobody uses the server as a relay for their own programs, fixed
+   limits apply: at most 4 KB per message, 30 messages per side and minute,
+   about 2 MB per chat and ten new chats per client and hour.
 
 The server holds no key that could decrypt anything. For the read receipt it
 keeps the time of the fetch and nothing else about who fetched. It writes no logs and
@@ -661,7 +672,7 @@ step 3. From a clone of the repository:
 | `ttl_options` | 1 hour, 1 day, 7 days | Lifetimes a client may choose, in seconds |
 | `max_text_bytes` | 65536 | Largest secret in bytes; the limits for the stored blobs (`max_secret_blob`, `max_answer_blob`) follow from it and can be set on their own if needed. PHP's `post_max_size` must be larger than the biggest blob |
 | `pow_bits` | 16 | Proof of work for write requests, 0 turns it off |
-| `rate_limits` | 30 writes, 300 reads | Requests per client and hour, 0 turns a limit off |
+| `rate_limits` | 30 writes, 300 reads, 10 chats | Requests per client and hour, 0 turns a limit off. `chat` counts new chats on top of the writes |
 | `receipt_days` | 7 | days after a secret's expiry during which the read receipt can still be asked for |
 | `ip_header` | `null` | `$_SERVER` key with the client address behind a reverse proxy |
 
@@ -715,7 +726,7 @@ second on each side, so one hour of chat between two people takes about
 Add your own domain under `routes` in `worker/wrangler.jsonc`. The settings
 live there under `vars` and match those of the PHP backend: `TTL_OPTIONS`,
 `MAX_SECRET_BLOB`, `MAX_ANSWER_BLOB`, `POW_BITS`, `RATE_WRITE`, `RATE_READ`,
-`RECEIPT_DAYS`, `ALLOWED_ORIGINS`. A cron trigger removes expired entries
+`RATE_CHAT`, `RECEIPT_DAYS`, `ALLOWED_ORIGINS`. A cron trigger removes expired entries
 every 15 minutes.
 
 After an update that brings a new file under `worker/migrations/`, run
