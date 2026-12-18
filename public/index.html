@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="light dark">
 <title>ghostdrop: hand over secrets once</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/ghostdrop.css?v=30">
-<script src="js/boot.js?v=30"></script>
+<link rel="stylesheet" href="css/ghostdrop.css?v=31">
+<script src="js/boot.js?v=31"></script>
 </head>
 <body>
 <div class="page">
@@ -456,10 +456,12 @@
     <ol class="chat-log" id="chat-log" aria-live="polite"></ol>
     <form id="chat-form" class="chat-form" novalidate>
       <label for="chat-text" class="sr-only" data-i18n="chat.label"></label>
-      <textarea id="chat-text" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="chat.placeholder"></textarea>
+      <textarea id="chat-text" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="chat.placeholder"></textarea>
+      <button type="button" class="btn chat-emoji-toggle" id="chat-emoji-toggle" aria-expanded="false" aria-controls="chat-emoji" data-i18n-aria-label="chat.emoji">😊</button>
       <button type="submit" class="btn btn-primary" id="chat-send" data-i18n="chat.send"></button>
     </form>
-    <p class="hint" data-i18n="chat.enterHint"></p>
+    <div class="chat-emoji" id="chat-emoji" role="group" data-i18n-aria-label="chat.emoji" hidden><button type="button" class="emoji" data-emoji="😀">😀</button><button type="button" class="emoji" data-emoji="😂">😂</button><button type="button" class="emoji" data-emoji="😊">😊</button><button type="button" class="emoji" data-emoji="😉">😉</button><button type="button" class="emoji" data-emoji="😍">😍</button><button type="button" class="emoji" data-emoji="🥳">🥳</button><button type="button" class="emoji" data-emoji="😎">😎</button><button type="button" class="emoji" data-emoji="🤔">🤔</button><button type="button" class="emoji" data-emoji="😅">😅</button><button type="button" class="emoji" data-emoji="😬">😬</button><button type="button" class="emoji" data-emoji="🙈">🙈</button><button type="button" class="emoji" data-emoji="😢">😢</button><button type="button" class="emoji" data-emoji="😡">😡</button><button type="button" class="emoji" data-emoji="👍">👍</button><button type="button" class="emoji" data-emoji="👎">👎</button><button type="button" class="emoji" data-emoji="👏">👏</button><button type="button" class="emoji" data-emoji="🙏">🙏</button><button type="button" class="emoji" data-emoji="💪">💪</button><button type="button" class="emoji" data-emoji="👋">👋</button><button type="button" class="emoji" data-emoji="🤝">🤝</button><button type="button" class="emoji" data-emoji="✅">✅</button><button type="button" class="emoji" data-emoji="❌">❌</button><button type="button" class="emoji" data-emoji="⚠️">⚠️</button><button type="button" class="emoji" data-emoji="🔒">🔒</button><button type="button" class="emoji" data-emoji="🔑">🔑</button><button type="button" class="emoji" data-emoji="🎉">🎉</button><button type="button" class="emoji" data-emoji="❤️">❤️</button><button type="button" class="emoji" data-emoji="🔥">🔥</button><button type="button" class="emoji" data-emoji="☕">☕</button><button type="button" class="emoji" data-emoji="🍺">🍺</button></div>
+    <p class="hint chat-enter-hint" data-i18n="chat.enterHint"></p>
     <p class="notice notice-warn" id="chat-error" role="alert" hidden></p>
   </div>
 
@@ -512,6 +514,6 @@
 
 </div>
 <script src="config.js?v=3"></script>
-<script type="module" src="js/app.js?v=30"></script>
+<script type="module" src="js/app.js?v=31"></script>
 </body>
 </html>

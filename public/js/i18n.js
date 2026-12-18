@@ -51,6 +51,8 @@ export const texts = {
     'chat.placeholder': 'Nachricht schreiben',
     'chat.send': 'Senden',
     'chat.enterHint': 'Enter sendet, Umschalt+Enter macht eine neue Zeile.',
+    'chat.emoji': 'Emoji einfügen',
+    'chat.linkHint': 'Links sind hier nicht anklickbar. Kopier sie, wenn du dem Absender traust.',
     'chat.offline': 'Verbindung unterbrochen. Ich versuche es weiter …',
     'chat.me': 'Du',
     'chat.peer': 'Gegenüber',
@@ -282,6 +284,8 @@ export const texts = {
     'chat.placeholder': 'Write a message',
     'chat.send': 'Send',
     'chat.enterHint': 'Enter sends, Shift+Enter starts a new line.',
+    'chat.emoji': 'Insert emoji',
+    'chat.linkHint': 'Links are not clickable here. Copy one if you trust the sender.',
     'chat.offline': 'Connection lost. Still trying …',
     'chat.me': 'You',
     'chat.peer': 'Other side',
@@ -529,4 +533,5 @@ export function applyTexts(root = document) {
   document.documentElement.lang = lang;
   for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of root.querySelectorAll('[data-i18n-placeholder]')) el.placeholder = t(el.dataset.i18nPlaceholder);
+  for (const el of root.querySelectorAll('[data-i18n-aria-label]')) el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
 }
