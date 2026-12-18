@@ -6,6 +6,8 @@ One-time links for passwords, PSKs and API keys. The browser encrypts the
 secret before it leaves the device; the server stores ciphertext only and
 deletes it on the first read. A request mode uses X-Wing (ML-KEM-768 and
 X25519), so a recorded handover stays safe against a future quantum computer.
+A chat for two uses the same key exchange and leaves nothing behind once
+it ends.
 
 This image runs your own instance: Alpine, Apache and the PHP backend, about
 11 MB to download, for `linux/amd64` and `linux/arm64`.

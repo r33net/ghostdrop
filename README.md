@@ -2,9 +2,9 @@
 
 # ghostdrop
 
-**DE:** Übergib ein Passwort, einen PSK oder einen API-Key über einen Link, der nur einmal funktioniert. Der Browser verschlüsselt, der Server speichert nur Unlesbares und löscht es beim ersten Abruf. Im Modus „Anfordern“ schützt X-Wing (ML-KEM-768 + X25519) die Übergabe auch gegen spätere Quantencomputer.
+**DE:** Übergib ein Passwort, einen PSK oder einen API-Key über einen Link, der nur einmal funktioniert. Der Browser verschlüsselt, der Server speichert nur Unlesbares und löscht es beim ersten Abruf. Im Modus „Anfordern“ schützt X-Wing (ML-KEM-768 + X25519) die Übergabe auch gegen spätere Quantencomputer. Für Rückfragen gibt es einen Chat zu zweit, ebenfalls mit X-Wing verschlüsselt und nach dem Beenden spurlos weg.
 
-**EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers.
+**EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers. For questions in between there is a chat for two, also encrypted with X-Wing and gone without a trace once it ends.
 
 Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.4.1 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
 
