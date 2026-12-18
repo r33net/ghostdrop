@@ -37,7 +37,7 @@ Installation mit [Docker](#installation-mit-docker), [PHP](#installation-mit-php
 [Schutz vor Missbrauch](#schutz-vor-missbrauch) ·
 [Entwicklung](#entwicklung) · [API](#api) · [Lizenz](#lizenz)
 
-ghostdrop hat zwei Modi:
+ghostdrop hat drei Modi:
 
 - **Senden.** Du gibst das Geheimnis ein und bekommst einen Einmal-Link. Der
   Schlüssel steht im Teil des Links hinter dem `#`. Diesen Teil schicken
@@ -50,6 +50,12 @@ ghostdrop hat zwei Modi:
   Mitlesen ist also zwecklos. Die Antwort verschlüsselt der Absender mit
   X-Wing (ML-KEM-768 und X25519), öffnen kann sie nur der Browser, der die
   Anfrage erstellt hat.
+- **Chat.** Zwei Personen schreiben sich, solange beide die Seite offen
+  haben. Der Link funktioniert einmal. Danach vergleicht ihr einen
+  sechsstelligen Prüfcode, zum Beispiel am Telefon, und erst dann öffnet sich
+  der Chat. Den Schlüssel tauschen die Browser mit X-Wing aus. Der Server hält
+  jede Nachricht nur, bis die andere Seite sie abgeholt hat. „Beenden“ oder
+  das Schließen der Seite löscht alles.
 
 Unter **Status** siehst du alles, was du in diesem Browser gesendet oder
 angefordert hast: ob ein Link abgerufen wurde, ob eine Antwort zum Abholen
@@ -144,6 +150,29 @@ Alphabet ohne verwechselbare Zeichen (kein i, l, o, 0, 1), rund 79 Bit.
 4. Der Browser des Empfängers legt das Token vor und holt die Antwort ab. Der
    Server löscht Anfrage und Antwort, der Browser entschlüsselt mit dem
    privaten Schlüssel und verwirft ihn danach.
+
+**Chat**
+
+1. Der Browser von A erzeugt ein X-Wing-Schlüsselpaar, eine Zufallszahl
+   `nA` und ein Token. An den Server gehen der öffentliche Schlüssel,
+   SHA-256(`nA`) als Festlegung und der Hash des Tokens.
+2. Der Link lautet `https://host/#c/<Kennung>/<Fingerprint>`, wie beim
+   Anfordern. Er funktioniert einmal.
+3. Der Browser von B prüft den öffentlichen Schlüssel gegen den Fingerprint,
+   kapselt ein gemeinsames Geheimnis und schickt Kapsel und eigene
+   Zufallszahl `nB`.
+4. Erst danach legt A `nA` offen. Weil A sich vorher festgelegt hat, kann
+   niemand den Prüfcode in eine gewünschte Richtung drehen.
+5. Aus dem gemeinsamen Geheimnis leiten beide mit HKDF-SHA-256 je einen
+   AES-Schlüssel pro Richtung ab, Salz ist SHA-256 über Schlüssel, Kapsel,
+   `nA` und `nB`. Der Prüfcode sind sechs Ziffern aus demselben Hash. Sitzt
+   jemand dazwischen, sehen beide Seiten verschiedene Codes.
+6. Nachrichten sind mit AES-256-GCM verschlüsselt und fortlaufend nummeriert.
+   Wiederholte, ausgelassene oder zurückgespiegelte Nachrichten lehnt der
+   Browser ab.
+7. Beide Seiten fragen jede Sekunde beim Server nach. Wer zwei Minuten nicht
+   fragt, beendet den Chat. Nach spätestens vier Stunden ist Schluss, auf
+   das Beitreten wartet der Server 15 Minuten.
 
 Der Server besitzt keinen Schlüssel, mit dem sich etwas entschlüsseln ließe.
 Er schreibt keine Logs. Für die Lesebestätigung hält er den Zeitpunkt des
@@ -266,6 +295,10 @@ npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc
 npx wrangler deploy -c worker/wrangler.jsonc
 ```
 
+Im kostenlosen Workers-Tarif sind 100.000 Anfragen am Tag frei. Ein Chat
+fragt jede Sekunde pro Seite nach, eine Stunde Chat zu zweit sind also rund
+7.200 Anfragen.
+
 Eine eigene Domain trägst du unter `routes` in `worker/wrangler.jsonc` ein.
 Die Einstellungen stehen dort unter `vars` und entsprechen denen des
 PHP-Backends: `TTL_OPTIONS`, `MAX_SECRET_BLOB`, `MAX_ANSWER_BLOB`, `POW_BITS`,
@@ -304,6 +337,7 @@ gib das Geheimnis verdeckt ein.
 Optionen: `ghostdrop --help` und die
 [Doku zur Kommandozeile](https://ghostdrop.de/docs/cli/). Ohne Installation
 geht es mit `npx ghostdrop-cli send`, aus einem Klon des Repos mit `npm link`.
+Den Chat gibt es bisher nur im Browser.
 
 ### Schutz vor Missbrauch
 
@@ -424,7 +458,7 @@ install with [Docker](#install-with-docker), [PHP](#install-with-php), [Cloudfla
 [Abuse protection](#abuse-protection) ·
 [Development](#development) · [API](#api-1) · [License](#license)
 
-ghostdrop has two modes:
+ghostdrop has three modes:
 
 - **Send.** You type the secret and get a one-time link. The key sits in the
   part of the link behind the `#`, which browsers do not send to the server.
@@ -435,6 +469,11 @@ ghostdrop has two modes:
   holds an id and the fingerprint of a public key, so intercepting it is
   pointless. The sender encrypts the answer with X-Wing (ML-KEM-768 plus
   X25519) and only the browser that created the request can open it.
+- **Chat.** Two people write to each other while both keep the page open.
+  The link works once. Then you compare a six-digit check code, on the phone
+  for example, and only then does the chat open. The browsers exchange the
+  key with X-Wing. The server keeps each message only until the other side
+  has fetched it. "End" or closing the page deletes everything.
 
 **Status** lists everything you sent or requested in this browser: whether a
 link has been fetched, whether an answer is waiting, and you can revoke a
@@ -525,6 +564,27 @@ without look-alike characters (no i, l, o, 0, 1), about 79 bits.
 4. The recipient's browser presents the token to collect the answer. The server
    deletes request and answer, the browser decrypts with the private key and
    then forgets it.
+
+**Chat**
+
+1. A's browser creates an X-Wing key pair, a random value `nA` and a token.
+   The server gets the public key, SHA-256(`nA`) as a commitment and the
+   hash of the token.
+2. The link is `https://host/#c/<id>/<fingerprint>`, as in request mode. It
+   works once.
+3. B's browser checks the public key against the fingerprint, encapsulates a
+   shared secret and sends the ciphertext and its own random value `nB`.
+4. Only then does A reveal `nA`. Because A committed to it first, nobody can
+   steer the check code.
+5. Both derive one AES key per direction from the shared secret with
+   HKDF-SHA-256; the salt is SHA-256 over key, ciphertext, `nA` and `nB`. The
+   check code is six digits from the same hash. With someone in between, the
+   two sides see different codes.
+6. Messages are encrypted with AES-256-GCM and numbered in order. The browser
+   refuses repeated, skipped or reflected messages.
+7. Both sides poll the server every second. A side that does not poll for two
+   minutes ends the chat. A chat ends after four hours at the latest; the
+   server waits 15 minutes for the second person to join.
 
 The server holds no key that could decrypt anything. For the read receipt it
 keeps the time of the fetch and nothing else about who fetched. It writes no logs and
@@ -646,6 +706,10 @@ npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc
 npx wrangler deploy -c worker/wrangler.jsonc
 ```
 
+The free Workers plan includes 100,000 requests a day. A chat polls every
+second on each side, so one hour of chat between two people takes about
+7,200 requests.
+
 Add your own domain under `routes` in `worker/wrangler.jsonc`. The settings
 live there under `vars` and match those of the PHP backend: `TTL_OPTIONS`,
 `MAX_SECRET_BLOB`, `MAX_ANSWER_BLOB`, `POW_BITS`, `RATE_WRITE`, `RATE_READ`,
@@ -680,6 +744,7 @@ webhook in `GHOSTDROP_WEBHOOK`, for example for Slack. `GHOSTDROP_SERVER` or
 `ghostdrop --help` and the
 [command line docs](https://ghostdrop.de/docs/cli/). Without installing it:
 `npx ghostdrop-cli send`; from a clone of the repository: `npm link`.
+The chat is available in the browser only for now.
 
 PowerShell has no `echo -n`, and a pipe appends a line break to the secret.
 Run `ghostdrop send` without a pipe there and type the secret at the hidden

@@ -11,6 +11,13 @@ const GD_PUBLIC_KEY_BYTES = 1216;      // X-Wing public key
 const GD_SECRET_BLOB_MIN = 380;        // base64url characters
 const GD_ANSWER_BLOB_MIN = 1870;
 const GD_POW_MAX_AGE = 300;            // seconds a challenge stays valid
+const GD_KEM_CIPHERTEXT_BYTES = 1120;  // X-Wing ciphertext
+const GD_CHAT_BLOB_MIN = 386;          // base64url characters
+const GD_CHAT_BLOB_MAX = 5900;         // message of 4096 bytes plus overhead
+const GD_CHAT_JOIN = 900;              // seconds the second person has to join
+const GD_CHAT_IDLE = 120;              // a side that does not poll for this long ends the chat
+const GD_CHAT_LIFE = 14400;            // a chat ends after four hours at the latest
+const GD_CHAT_QUEUE = 100;             // undelivered messages per side
 
 function gd_config(): array
 {
@@ -116,7 +123,7 @@ function gd_body(): array
 {
     $config = gd_config();
     // Room for the other JSON fields next to the largest blob.
-    $limit = max($config['max_secret_blob'], $config['max_answer_blob']) + 4096;
+    $limit = max($config['max_secret_blob'], $config['max_answer_blob'], GD_CHAT_BLOB_MAX) + 4096;
     $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
     if ($raw !== false && strlen($raw) > $limit) {
         gd_fail(400, 'bad-json');
@@ -230,6 +237,12 @@ function gd_sweep(): int
 {
     $removed = 0;
     $now = time();
+    foreach (glob(gd_dir('chats') . '/*.json') ?: [] as $file) {
+        $chat = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($chat) || !gd_chat_alive($chat, $now)) {
+            $removed += (int) @unlink($file);
+        }
+    }
     foreach (['secrets', 'requests', 'answers', 'receipts'] as $kind) {
         foreach (glob(gd_dir($kind) . '/*') ?: [] as $file) {
             if (str_ends_with($file, '.taken')) {
@@ -374,4 +387,81 @@ function gd_pow_verify(array $data): void
         gd_fail(400, 'pow-used');
     }
     fclose($used);
+}
+
+// ---------------------------------------------------------------- chat
+
+/** Does the chat still run? Ends after the join window, idle time or lifetime. */
+function gd_chat_alive(array $chat, int $now): bool
+{
+    if (($chat['exp'] ?? 0) < $now || ($chat['seen']['a'] ?? 0) < $now - GD_CHAT_IDLE) {
+        return false;
+    }
+    if (($chat['thb'] ?? null) === null) {
+        return ($chat['join_exp'] ?? 0) >= $now;
+    }
+    return ($chat['seen']['b'] ?? 0) >= $now - GD_CHAT_IDLE;
+}
+
+/**
+ * Opens the chat file with a lock and passes the record to $change. $change
+ * returns the new record, null to delete the chat, or false to keep it as
+ * is. The lock keeps two requests from writing at the same time.
+ */
+function gd_chat_update(string $id, callable $change): mixed
+{
+    $path = gd_path('chats', $id);
+    $handle = @fopen($path, 'r+');
+    if ($handle === false) {
+        gd_fail(404, 'gone');
+    }
+    flock($handle, LOCK_EX);
+    $chat = json_decode((string) stream_get_contents($handle), true);
+    $now = time();
+    if (!is_array($chat) || !gd_chat_alive($chat, $now)) {
+        flock($handle, LOCK_UN);
+        fclose($handle);
+        @unlink($path);
+        gd_fail(404, 'gone');
+    }
+    try {
+        [$result, $chat] = $change($chat, $now);
+    } catch (Throwable $error) {
+        flock($handle, LOCK_UN);
+        fclose($handle);
+        throw $error;
+    }
+    if ($chat === null) {
+        @unlink($path);
+    } elseif ($chat !== false) {
+        ftruncate($handle, 0);
+        rewind($handle);
+        fwrite($handle, json_encode($chat, JSON_UNESCAPED_SLASHES));
+    }
+    flock($handle, LOCK_UN);
+    fclose($handle);
+    return $result;
+}
+
+/** Which side the token belongs to: 'a', 'b' or a 403. */
+function gd_chat_side(array $chat, array $data): string
+{
+    $token = gd_b64u_decode(gd_string($data, 'token'));
+    $hash = $token === null ? '' : gd_b64u(hash('sha256', $token, true));
+    if (hash_equals($chat['tha'], $hash)) {
+        return 'a';
+    }
+    if (($chat['thb'] ?? null) !== null && hash_equals($chat['thb'], $hash)) {
+        return 'b';
+    }
+    gd_fail(403, 'token');
+}
+
+function gd_b64u_field(array $data, string $key, int $bytes): string
+{
+    $value = gd_string($data, $key);
+    if (strlen((string) gd_b64u_decode($value)) !== $bytes) {
+        gd_fail(400, 'bad-' . $key);
+    }
+    return $value;
 }

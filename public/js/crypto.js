@@ -13,6 +13,19 @@
 //   link     = request id + fingerprint of the public key (no secret)
 //   aesKey   = HKDF-SHA-256(ikm = KEM shared secret, salt = SHA-256(pk))
 //   blob     = version | flags | KEM ciphertext | iv | AES-256-GCM(padded text)
+//
+// Chat (two people online at the same time)
+//   A        = X-Wing key pair, commit = SHA-256(nonceA); pk and commit go to
+//              the server, the link holds the fingerprint of pk
+//   B        = encapsulates to pk and sends ciphertext + nonceB
+//   A        = reveals nonceA only after B's values are on the server, so
+//              neither side can steer the check code
+//   ikm      = KEM shared secret
+//   salt     = SHA-256("ghostdrop/1/chat" | pk | ciphertext | nonceA | nonceB)
+//   keys     = HKDF-SHA-256(ikm, salt) -> 32 bytes A->B, 32 bytes B->A
+//   code     = 6 digits from SHA-256("ghostdrop/1/chat-code" | salt)
+//   message  = version | seq (4 bytes) | iv | AES-256-GCM(padded type + text),
+//              additional data = header + direction; seq counts up by one
 
 import { kem, sha256 } from './vendor/noble.js';
 
@@ -35,6 +48,13 @@ const KEY_LEN = 32;
 const FP_LEN = 16;
 const INFO_SECRET = enc.encode('ghostdrop/1/secret');
 const INFO_ANSWER = enc.encode('ghostdrop/1/answer');
+const INFO_CHAT = enc.encode('ghostdrop/1/chat');
+const INFO_CHAT_CODE = enc.encode('ghostdrop/1/chat-code');
+const NONCE_LEN = 32;
+// Largest chat message in bytes (UTF-8).
+export const MAX_CHAT_BYTES = 4096;
+export const CHAT_TEXT = 1;
+export const CHAT_CONFIRM = 2;
 
 export const KEM_NAME = 'X-Wing (ML-KEM-768 + X25519)';
 export const KEM_PUBLIC_KEY_LEN = kem.lengths.publicKey;
@@ -104,10 +124,10 @@ export function blobLimits(maxText) {
 
 // Pads the text to a multiple of 256 bytes so the server cannot tell a
 // 12-character password from a 40-character key by the blob size.
-function pad(text) {
+function pad(text, max = MAX_TEXT_BYTES) {
   const bytes = enc.encode(text);
   if (bytes.length === 0) throw new CryptoError('empty');
-  if (bytes.length > MAX_TEXT_BYTES) throw new CryptoError('too-long');
+  if (bytes.length > max) throw new CryptoError('too-long');
   const total = Math.ceil((4 + bytes.length) / PAD_BLOCK) * PAD_BLOCK;
   const out = new Uint8Array(total);
   new DataView(out.buffer).setUint32(0, bytes.length);
@@ -151,9 +171,9 @@ async function passwordKey(password, salt) {
   return new Uint8Array(bits);
 }
 
-async function aesEncrypt(key, header, text) {
+async function aesEncrypt(key, header, text, max = MAX_TEXT_BYTES) {
   const iv = randomBytes(IV_LEN);
-  const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: header }, key, pad(text));
+  const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: header }, key, pad(text, max));
   return concat(iv, new Uint8Array(ct));
 }
 
@@ -300,4 +320,145 @@ export async function openAnswer(blob, secretKeyB64) {
     if (e instanceof CryptoError) throw e;
     throw new CryptoError('key');
   }
+}
+
+// ------------------------------------------------------------------- chat
+
+/**
+ * Starts a chat. publicKey, commit and tokenHash go to the server; the link
+ * carries the fingerprint. Keep the rest in memory only.
+ */
+export function newChat() {
+  const { publicKey, secretKey } = kem.keygen();
+  const nonce = randomBytes(NONCE_LEN);
+  const token = randomBytes(KEY_LEN);
+  return {
+    role: 'a',
+    publicKey: toB64u(publicKey),
+    secretKey: toB64u(secretKey),
+    nonce: toB64u(nonce),
+    commit: toB64u(sha256(nonce)),
+    token: toB64u(token),
+    tokenHash: toB64u(sha256(token)),
+    fingerprint: fingerprint(publicKey),
+  };
+}
+
+/**
+ * Joins a chat. Checks the public key from the server against the
+ * fingerprint from the link, like sealAnswer().
+ */
+export function joinChat(publicKeyB64, commitB64, expectedFingerprint) {
+  const publicKey = fromB64u(publicKeyB64);
+  if (publicKey.length !== KEM_PUBLIC_KEY_LEN) throw new CryptoError('corrupt');
+  if (fromB64u(commitB64).length !== KEY_LEN) throw new CryptoError('corrupt');
+  if (!equal(enc.encode(fingerprint(publicKey)), enc.encode(expectedFingerprint))) {
+    throw new CryptoError('fingerprint');
+  }
+  const { cipherText, sharedSecret } = kem.encapsulate(publicKey);
+  const nonce = randomBytes(NONCE_LEN);
+  const token = randomBytes(KEY_LEN);
+  return {
+    role: 'b',
+    publicKey: publicKeyB64,
+    commit: commitB64,
+    cipherText: toB64u(cipherText),
+    sharedSecret,
+    nonce: toB64u(nonce),
+    token: toB64u(token),
+    tokenHash: toB64u(sha256(token)),
+  };
+}
+
+/** Side A: the shared secret from B's ciphertext. */
+export function acceptChat(chat, cipherTextB64, peerNonceB64) {
+  const cipherText = fromB64u(cipherTextB64);
+  if (cipherText.length !== KEM_CIPHERTEXT_LEN || fromB64u(peerNonceB64).length !== NONCE_LEN) {
+    throw new CryptoError('corrupt');
+  }
+  try {
+    chat.sharedSecret = kem.decapsulate(cipherText, fromB64u(chat.secretKey));
+  } catch {
+    throw new CryptoError('key');
+  }
+  chat.cipherText = cipherTextB64;
+  chat.peerNonce = peerNonceB64;
+  return chat;
+}
+
+/** Side B: A's nonce must match the commitment A made before B joined. */
+export function revealChat(chat, peerNonceB64) {
+  const nonce = fromB64u(peerNonceB64);
+  if (nonce.length !== NONCE_LEN || !equal(toB64u(sha256(nonce)), chat.commit)) {
+    throw new CryptoError('commit');
+  }
+  chat.peerNonce = peerNonceB64;
+  return chat;
+}
+
+/**
+ * Session keys and check code. Both sides get the same code only if nobody
+ * sat in between; compare it on the phone or in person.
+ */
+export async function chatSession(chat) {
+  const nonceA = chat.role === 'a' ? chat.nonce : chat.peerNonce;
+  const nonceB = chat.role === 'a' ? chat.peerNonce : chat.nonce;
+  const salt = sha256(concat(
+    INFO_CHAT, fromB64u(chat.publicKey), fromB64u(chat.cipherText), fromB64u(nonceA), fromB64u(nonceB),
+  ));
+  const base = await subtle.importKey('raw', chat.sharedSecret, 'HKDF', false, ['deriveBits']);
+  const bits = new Uint8Array(await subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info: INFO_CHAT }, base, 512));
+  chat.sharedSecret.fill(0);
+  delete chat.sharedSecret;
+  delete chat.secretKey;
+  const aesKey = (raw) => subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const ab = await aesKey(bits.subarray(0, 32));
+  const ba = await aesKey(bits.subarray(32, 64));
+  bits.fill(0);
+  const digest = sha256(concat(INFO_CHAT_CODE, salt));
+  const number = new DataView(digest.buffer, digest.byteOffset).getUint32(0) % 1000000;
+  return {
+    role: chat.role,
+    sendKey: chat.role === 'a' ? ab : ba,
+    receiveKey: chat.role === 'a' ? ba : ab,
+    code: String(number).padStart(6, '0').replace(/^(\d{3})/, '$1 '),
+    sent: 0,
+    received: 0,
+  };
+}
+
+const chatHeader = (seq) => {
+  const header = new Uint8Array(5);
+  header[0] = VERSION;
+  new DataView(header.buffer).setUint32(1, seq);
+  return header;
+};
+// The direction goes into the additional data, so a message cannot be
+// reflected back to its sender.
+const chatAd = (header, from) => concat(header, enc.encode(from));
+
+/** Encrypts the next message. type is CHAT_TEXT or CHAT_CONFIRM. */
+export async function sealChat(session, type, text = '') {
+  const seq = session.sent + 1;
+  const header = chatHeader(seq);
+  const body = await aesEncrypt(session.sendKey, chatAd(header, session.role), String.fromCharCode(type) + text, MAX_CHAT_BYTES + 1);
+  session.sent = seq;
+  return { seq, blob: toB64u(concat(header, body)) };
+}
+
+/** Decrypts the next message. Refuses gaps, repeats and reordering. */
+export async function openChat(session, blob) {
+  const bytes = fromB64u(blob);
+  if (bytes.length < 5 + IV_LEN + 16 || bytes[0] !== VERSION) throw new CryptoError('corrupt');
+  const header = bytes.subarray(0, 5);
+  const seq = new DataView(header.buffer, header.byteOffset).getUint32(1);
+  if (seq !== session.received + 1) throw new CryptoError('order');
+  let plain;
+  try {
+    plain = await aesDecrypt(session.receiveKey, chatAd(header, session.role === 'a' ? 'b' : 'a'), bytes.subarray(5));
+  } catch (e) {
+    throw e instanceof CryptoError ? e : new CryptoError('key');
+  }
+  session.received = seq;
+  return { seq, type: plain.charCodeAt(0), text: plain.slice(1) };
 }

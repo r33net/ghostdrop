@@ -260,6 +260,56 @@ for (const backend of backends) {
       assert.equal((await post('secret.take', { id: json.id })).status, 404);
     });
 
+    test('chat: handshake, check code, messages, end', async () => {
+      const a = c.newChat();
+      const opened = await post('chat.open', { public_key: a.publicKey, commit: a.commit, token_hash: a.tokenHash, pow: await proof() });
+      assert.equal(opened.status, 201);
+      const { id } = await opened.json();
+      assert.equal((await (await post('chat.poll', { id, token: a.token })).json()).status, 'waiting');
+
+      const info = await (await get('chat.get', { id })).json();
+      assert.deepEqual(info, { exists: true, joined: false, public_key: a.publicKey, commit: a.commit });
+      const b = c.joinChat(info.public_key, info.commit, a.fingerprint);
+      assert.equal((await post('chat.join', { id, ciphertext: b.cipherText, nonce: b.nonce, token_hash: b.tokenHash, pow: await proof() })).status, 201);
+      // The link works once: a second person cannot join.
+      const late = c.joinChat(info.public_key, info.commit, a.fingerprint);
+      const second = await post('chat.join', { id, ciphertext: late.cipherText, nonce: late.nonce, token_hash: late.tokenHash, pow: await proof() });
+      assert.equal(second.status, 409);
+      assert.equal((await (await get('chat.get', { id })).json()).joined, true);
+
+      // Messages wait until A has revealed the nonce behind the commitment.
+      assert.equal((await post('chat.send', { id, token: b.token, seq: 1, blob: 'A'.repeat(400) })).status, 409);
+      const pollA = await (await post('chat.poll', { id, token: a.token })).json();
+      assert.equal(pollA.status, 'joined');
+      c.acceptChat(a, pollA.ciphertext, pollA.nonce);
+      assert.equal((await post('chat.reveal', { id, token: b.token, nonce: a.nonce })).status, 409);
+      assert.equal((await post('chat.reveal', { id, token: a.token, nonce: b.nonce })).status, 400);
+      assert.equal((await post('chat.reveal', { id, token: a.token, nonce: a.nonce })).status, 200);
+      const pollB = await (await post('chat.poll', { id, token: b.token })).json();
+      c.revealChat(b, pollB.nonce);
+      const sa = await c.chatSession(a);
+      const sb = await c.chatSession(b);
+      assert.equal(sa.code, sb.code);
+
+      const hello = await c.sealChat(sa, c.CHAT_TEXT, 'Hallo Kollege');
+      assert.equal((await post('chat.send', { id, token: a.token, ...hello })).status, 201);
+      // A repeat after a lost reply is fine, a gap is not.
+      assert.equal((await post('chat.send', { id, token: a.token, ...hello })).status, 200);
+      assert.equal((await post('chat.send', { id, token: a.token, seq: 5, blob: hello.blob })).status, 409);
+      const got = await (await post('chat.poll', { id, token: b.token })).json();
+      assert.equal(got.messages.length, 1);
+      assert.equal((await c.openChat(sb, got.messages[0].blob)).text, 'Hallo Kollege');
+      // ack removes delivered messages from the server.
+      assert.equal((await (await post('chat.poll', { id, token: b.token, ack: 1 })).json()).messages.length, 0);
+      assert.equal((await (await post('chat.poll', { id, token: a.token })).json()).messages.length, 0);
+
+      assert.equal((await post('chat.poll', { id, token: c.newChat().token })).status, 403);
+      assert.equal((await post('chat.end', { id, token: b.token })).status, 200);
+      assert.equal((await post('chat.poll', { id, token: a.token })).status, 404);
+      assert.equal((await (await get('chat.get', { id })).json()).exists, false);
+      assert.equal((await post('chat.open', { public_key: 'abc', commit: a.commit, token_hash: a.tokenHash })).status, 400);
+    });
+
     test('rate limit for writes', async () => {
       const sealed = await c.sealSecret('x');
       let limited = null;

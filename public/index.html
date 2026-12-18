@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="light dark">
 <title>ghostdrop: hand over secrets once</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/ghostdrop.css?v=29">
-<script src="js/boot.js?v=29"></script>
+<link rel="stylesheet" href="css/ghostdrop.css?v=30">
+<script src="js/boot.js?v=30"></script>
 </head>
 <body>
 <div class="page">
@@ -48,6 +48,7 @@
   <div class="tabs" role="tablist">
     <button type="button" role="tab" id="tab-send" aria-controls="panel-send" data-i18n="tab.send"></button>
     <button type="button" role="tab" id="tab-request" aria-controls="panel-request" data-i18n="tab.request"></button>
+    <button type="button" role="tab" id="tab-chat" aria-controls="panel-chat" data-i18n="tab.chat"></button>
     <button type="button" role="tab" id="tab-status" aria-controls="panel-status"><span data-i18n="tab.status"></span><span class="tab-count" id="status-count" hidden></span></button>
   </div>
 
@@ -165,6 +166,17 @@
       </div>
     </div>
 
+  </div>
+
+  <div id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
+    <p data-i18n="chat.intro"></p>
+    <ul class="points">
+      <li data-i18n="chat.intro1"></li>
+      <li data-i18n="chat.intro2"></li>
+      <li data-i18n="chat.intro3"></li>
+    </ul>
+    <p class="notice notice-warn" id="chat-start-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="chat-start" data-i18n="chat.start"></button>
   </div>
 
   <div id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
@@ -391,6 +403,100 @@
   </div>
 </section>
 
+<section id="view-chat" hidden>
+  <div data-state="checking"><p data-i18n="checking"></p></div>
+
+  <div data-state="invite" hidden>
+    <h1 data-i18n="chat.inviteTitle"></h1>
+    <p data-i18n="chat.inviteText"></p>
+    <div class="drop">
+      <output class="mono" id="chat-link"></output>
+      <button type="button" class="btn" data-copy="chat-link" data-i18n="copy"></button>
+    </div>
+    <div class="share" id="chat-share" hidden>
+      <button type="button" class="btn" data-share="chat" data-i18n="share.native"></button>
+      <span class="share-label" data-i18n="share.label"></span>
+    </div>
+    <p class="expires" id="chat-join-until"></p>
+    <p class="waiting" aria-live="polite"><span class="dot" aria-hidden="true"></span> <span data-i18n="chat.waitingJoin"></span></p>
+    <button type="button" class="btn btn-quiet" data-chat-end data-i18n="chat.cancel"></button>
+  </div>
+
+  <div data-state="join" hidden>
+    <h1 data-i18n="chat.joinTitle"></h1>
+    <p data-i18n="chat.joinText"></p>
+    <p class="notice notice-warn" id="chat-join-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="chat-join" data-i18n="chat.join"></button>
+  </div>
+
+  <div data-state="connecting" hidden>
+    <h1 data-i18n="chat.connectingTitle"></h1>
+    <p class="waiting" aria-live="polite"><span class="dot" aria-hidden="true"></span> <span data-i18n="chat.connecting"></span></p>
+    <button type="button" class="btn btn-quiet" data-chat-end data-i18n="chat.cancel"></button>
+  </div>
+
+  <div data-state="verify" hidden>
+    <h1 data-i18n="chat.verifyTitle"></h1>
+    <p data-i18n="chat.verifyText"></p>
+    <p class="chat-code mono" id="chat-code"></p>
+    <div class="result-actions" id="chat-verify-actions">
+      <button type="button" class="btn btn-primary" id="chat-confirm" data-i18n="chat.confirm"></button>
+      <button type="button" class="btn" id="chat-reject" data-i18n="chat.reject"></button>
+    </div>
+    <p class="waiting" id="chat-confirm-wait" aria-live="polite" hidden><span class="dot" aria-hidden="true"></span> <span data-i18n="chat.waitingConfirm"></span></p>
+  </div>
+
+  <div data-state="open" hidden>
+    <div class="chat-head">
+      <h1 data-i18n="chat.openTitle"></h1>
+      <button type="button" class="btn" data-chat-end data-i18n="chat.end"></button>
+    </div>
+    <p class="hint"><span data-i18n="chat.openHint"></span> <span class="mono" id="chat-code-small"></span></p>
+    <p class="notice notice-warn" id="chat-offline" role="status" hidden data-i18n="chat.offline"></p>
+    <ol class="chat-log" id="chat-log" aria-live="polite"></ol>
+    <form id="chat-form" class="chat-form" novalidate>
+      <label for="chat-text" class="sr-only" data-i18n="chat.label"></label>
+      <textarea id="chat-text" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="chat.placeholder"></textarea>
+      <button type="submit" class="btn btn-primary" id="chat-send" data-i18n="chat.send"></button>
+    </form>
+    <p class="hint" data-i18n="chat.enterHint"></p>
+    <p class="notice notice-warn" id="chat-error" role="alert" hidden></p>
+  </div>
+
+  <div data-state="ended" hidden>
+    <h1 data-i18n="chat.endedTitle"></h1>
+    <p id="chat-ended-text"></p>
+    <p data-i18n="chat.endedNote"></p>
+    <button type="button" class="btn" id="chat-again" data-i18n="chat.again"></button>
+  </div>
+
+  <div data-state="gone" hidden>
+    <h1 data-i18n="chat.goneTitle"></h1>
+    <p data-i18n="chat.goneText"></p>
+  </div>
+
+  <div data-state="taken" hidden>
+    <h1 data-i18n="chat.takenTitle"></h1>
+    <p class="notice notice-warn" data-i18n="chat.takenText"></p>
+  </div>
+
+  <div data-state="mismatch" hidden>
+    <h1 data-i18n="answer.mismatchTitle"></h1>
+    <p class="notice notice-warn" data-i18n="chat.mismatchText"></p>
+  </div>
+
+  <div data-state="badlink" hidden>
+    <h1 data-i18n="badlink.title"></h1>
+    <p data-i18n="badlink.text"></p>
+  </div>
+
+  <div data-state="error" hidden>
+    <h1 data-i18n="error.title"></h1>
+    <p class="error-text"></p>
+    <button type="button" class="btn" data-retry data-i18n="retry"></button>
+  </div>
+</section>
+
 <p class="back" id="back" hidden><a href="./" data-i18n="back"></a></p>
 
 </main>
@@ -406,6 +512,6 @@
 
 </div>
 <script src="config.js?v=3"></script>
-<script type="module" src="js/app.js?v=29"></script>
+<script type="module" src="js/app.js?v=30"></script>
 </body>
 </html>

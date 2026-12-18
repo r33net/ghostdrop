@@ -12,6 +12,13 @@
 //   POST request.answer    store the encrypted answer, works once
 //   POST request.collect   return the answer and delete request and answer
 //   POST request.cancel    withdraw a request
+//   POST chat.open         start a chat: public key, commitment  (chat)
+//   GET  chat.get          public key and commitment for the second person
+//   POST chat.join         second person: KEM ciphertext and nonce, works once
+//   POST chat.poll         state, peer values and waiting messages
+//   POST chat.reveal       first person: the nonce behind the commitment
+//   POST chat.send         one encrypted message
+//   POST chat.end          end the chat and delete everything
 
 declare(strict_types=1);
 
@@ -39,6 +46,13 @@ $routes = [
     'request.answer' => 'POST',
     'request.collect' => 'POST',
     'request.cancel' => 'POST',
+    'chat.open' => 'POST',
+    'chat.get' => 'GET',
+    'chat.join' => 'POST',
+    'chat.poll' => 'POST',
+    'chat.reveal' => 'POST',
+    'chat.send' => 'POST',
+    'chat.end' => 'POST',
 ];
 if (!isset($routes[$action])) {
     gd_fail(404, 'unknown-action');
@@ -53,9 +67,11 @@ if (random_int(1, 100) === 1) {
 }
 
 $config = gd_config();
-$writes = ['secret.create', 'request.create', 'request.answer'];
-// 'info' is static and as cheap as a file, and health checks poll it.
-if ($action !== 'info') {
+$writes = ['secret.create', 'request.create', 'request.answer', 'chat.open', 'chat.join'];
+// 'info' is static and as cheap as a file, and health checks poll it. A chat
+// polls every second; those calls need the chat token instead.
+$unlimited = ['info', 'chat.poll', 'chat.reveal', 'chat.send', 'chat.end'];
+if (!in_array($action, $unlimited, true)) {
     gd_rate_limit(in_array($action, $writes, true) ? 'write' : 'read');
 }
 
@@ -69,6 +85,7 @@ switch ($action) {
             'max_text_bytes' => $config['max_text_bytes'],
             'max_secret_blob' => $config['max_secret_blob'],
             'max_answer_blob' => $config['max_answer_blob'],
+            'chat' => true,
         ]);
 
     case 'challenge':
@@ -227,4 +244,141 @@ switch ($action) {
         }
         gd_delete('requests', $id);
         gd_send(200, ['status' => 'answered', 'blob' => $answer['blob']]);
+
+    case 'chat.open':
+        $publicKey = gd_b64u_field($data, 'public_key', GD_PUBLIC_KEY_BYTES);
+        $commit = gd_b64u_field($data, 'commit', 32);
+        $tokenHash = gd_b64u_field($data, 'token_hash', 32);
+        gd_pow_verify($data);
+        $id = gd_new_id();
+        $now = time();
+        $chat = [
+            'exp' => $now + GD_CHAT_LIFE,
+            'join_exp' => $now + GD_CHAT_JOIN,
+            'pk' => $publicKey,
+            'commit' => $commit,
+            'tha' => $tokenHash,
+            'thb' => null,
+            'ct' => null,
+            'nb' => null,
+            'na' => null,
+            'seen' => ['a' => $now, 'b' => 0],
+            'sent' => ['a' => 0, 'b' => 0],
+            'queue' => ['a' => [], 'b' => []],
+        ];
+        if (!gd_put('chats', $id, $chat)) {
+            gd_fail(500, 'storage');
+        }
+        gd_send(201, ['id' => $id, 'join_until' => $now + GD_CHAT_JOIN]);
+
+    case 'chat.get':
+        $chat = gd_peek('chats', gd_id($data));
+        if ($chat === null || !gd_chat_alive($chat, time())) {
+            gd_send(200, ['exists' => false]);
+        }
+        gd_send(200, [
+            'exists' => true,
+            'joined' => $chat['thb'] !== null,
+            'public_key' => $chat['pk'],
+            'commit' => $chat['commit'],
+        ]);
+
+    case 'chat.join':
+        $id = gd_id($data);
+        $cipherText = gd_b64u_field($data, 'ciphertext', GD_KEM_CIPHERTEXT_BYTES);
+        $nonce = gd_b64u_field($data, 'nonce', 32);
+        $tokenHash = gd_b64u_field($data, 'token_hash', 32);
+        gd_pow_verify($data);
+        gd_chat_update($id, function (array $chat, int $now) use ($cipherText, $nonce, $tokenHash) {
+            if ($chat['thb'] !== null) {
+                gd_fail(409, 'joined');
+            }
+            $chat['thb'] = $tokenHash;
+            $chat['ct'] = $cipherText;
+            $chat['nb'] = $nonce;
+            $chat['seen']['b'] = $now;
+            return [null, $chat];
+        });
+        gd_send(201, ['ok' => true]);
+
+    case 'chat.poll':
+        $id = gd_id($data);
+        $ack = $data['ack'] ?? 0;
+        if (!is_int($ack) || $ack < 0) {
+            gd_fail(400, 'bad-ack');
+        }
+        $reply = gd_chat_update($id, function (array $chat, int $now) use ($data, $ack) {
+            $side = gd_chat_side($chat, $data);
+            $peer = $side === 'a' ? 'b' : 'a';
+            $changed = $now - $chat['seen'][$side] >= 5;
+            $chat['seen'][$side] = $now;
+            // Messages up to $ack have arrived; drop them.
+            $before = count($chat['queue'][$peer]);
+            $chat['queue'][$peer] = array_values(array_filter($chat['queue'][$peer], fn ($m) => $m['seq'] > $ack));
+            $changed = $changed || count($chat['queue'][$peer]) !== $before;
+            $reply = ['status' => $chat['thb'] === null ? 'waiting' : 'joined', 'messages' => $chat['queue'][$peer]];
+            if ($side === 'a' && $chat['thb'] !== null) {
+                $reply['ciphertext'] = $chat['ct'];
+                $reply['nonce'] = $chat['nb'];
+            }
+            if ($side === 'b' && $chat['na'] !== null) {
+                $reply['nonce'] = $chat['na'];
+            }
+            return [$reply, $changed ? $chat : false];
+        });
+        gd_send(200, $reply);
+
+    case 'chat.reveal':
+        $id = gd_id($data);
+        $nonce = gd_b64u_field($data, 'nonce', 32);
+        gd_chat_update($id, function (array $chat, int $now) use ($data, $nonce) {
+            if (gd_chat_side($chat, $data) !== 'a' || $chat['thb'] === null) {
+                gd_fail(409, 'state');
+            }
+            if ($chat['na'] !== null) {
+                return [null, false];
+            }
+            if (!hash_equals($chat['commit'], gd_b64u(hash('sha256', (string) gd_b64u_decode($nonce), true)))) {
+                gd_fail(400, 'bad-nonce');
+            }
+            $chat['na'] = $nonce;
+            return [null, $chat];
+        });
+        gd_send(200, ['ok' => true]);
+
+    case 'chat.send':
+        $id = gd_id($data);
+        $seq = $data['seq'] ?? null;
+        if (!is_int($seq) || $seq < 1) {
+            gd_fail(400, 'bad-seq');
+        }
+        $blob = gd_blob($data, GD_CHAT_BLOB_MIN, GD_CHAT_BLOB_MAX);
+        $stored = gd_chat_update($id, function (array $chat, int $now) use ($data, $seq, $blob) {
+            $side = gd_chat_side($chat, $data);
+            if ($chat['na'] === null) {
+                gd_fail(409, 'state');
+            }
+            if ($seq === $chat['sent'][$side]) {
+                // The same message again, after a lost reply: it is stored already.
+                return [false, false];
+            }
+            if ($seq !== $chat['sent'][$side] + 1) {
+                gd_fail(409, 'seq');
+            }
+            if (count($chat['queue'][$side]) >= GD_CHAT_QUEUE) {
+                gd_fail(429, 'queue-full');
+            }
+            $chat['queue'][$side][] = ['seq' => $seq, 'blob' => $blob];
+            $chat['sent'][$side] = $seq;
+            $chat['seen'][$side] = $now;
+            return [true, $chat];
+        });
+        gd_send($stored ? 201 : 200, ['ok' => true]);
+
+    case 'chat.end':
+        gd_chat_update(gd_id($data), function (array $chat, int $now) use ($data) {
+            gd_chat_side($chat, $data);
+            return [null, null];
+        });
+        gd_send(200, ['ok' => true]);
 }
