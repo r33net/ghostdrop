@@ -61,7 +61,9 @@ Errors come as an HTTP status with a JSON body `{"error": "<code>"}`.
 | 409 | `joined` | someone has joined this chat already |
 | 409 | `state` | chat: the call does not fit the current step, for example `chat.send` before `chat.reveal` |
 | 409 | `seq` | chat: `seq` is not the next number |
+| 409 | `chat-full` | chat: about 2 MB have gone through this chat |
 | 429 | `queue-full` | chat: 100 messages are waiting for the other side |
+| 429 | `slow-down` | chat: more than 30 messages from one side in this minute |
 | 429 | `rate-limit` | too many requests from this client this hour, see `Retry-After` (seconds); `info` is not counted |
 | 500 | `storage` | the server could not write to its data folder |
 
@@ -294,9 +296,13 @@ Limits on the server:
 |---|---|
 | Join window | 900 seconds after `chat.open` |
 | Idle | a side that has not called `chat.poll`, `chat.send` or `chat.join` for 120 seconds ends the chat |
+| Quiet | 600 seconds without `chat.join`, `chat.reveal` or `chat.send` end the chat |
 | Lifetime | 14,400 seconds after `chat.open` |
 | Queue | 100 undelivered messages per side |
 | Message blob | 386 to 5900 base64url characters |
+| Rate | 30 messages per side and minute (`429 slow-down` with `Retry-After`) |
+| Volume | 2,000,000 base64url characters per chat, both sides together (`409 chat-full`) |
+| New chats | 10 `chat.open` per client and hour on top of the write limit; `rate_limits.chat` or `RATE_CHAT` |
 
 When any limit ends the chat, the server deletes it; further calls answer
 `404 gone`. `chat.poll`, `chat.reveal`, `chat.send` and `chat.end` need the
@@ -340,13 +346,15 @@ link before joining.
 | `ack` | highest message number received from the other side so far, 0 at first |
 
 ```json
-{"status": "joined", "ciphertext": "…", "nonce": "…", "messages": [{"seq": 1, "blob": "…"}]}
+{"status": "joined", "ciphertext": "…", "nonce": "…", "quiet_left": 587, "messages": [{"seq": 1, "blob": "…"}]}
 ```
 
 `status` is `waiting` until B has joined, then `joined`. A gets `ciphertext`
 and `nonce` (= `nB`) once B has joined. B gets `nonce` (= `nA`) once A has
 called `chat.reveal`. `messages` lists the other side's messages above `ack`;
-the server deletes those up to `ack`.
+the server deletes those up to `ack`. `quiet_left` appears once B has joined:
+seconds until the quiet limit ends the chat. The page shows a countdown in
+the last minute.
 
 ### `chat.reveal` (POST)
 
@@ -359,7 +367,9 @@ server checks it against `commit` (`400 bad-nonce`). Only A may call it
 `{"id", "token", "seq", "blob"}`. `seq` starts at 1 and goes up by one per
 side. Allowed after `chat.reveal`. `201` stores the message; the same `seq`
 again answers `200` and stores nothing, any other number `409 seq`. A full
-queue answers `429 queue-full`.
+queue answers `429 queue-full`, too many messages this minute `429 slow-down`;
+in both cases nothing is stored and the same `seq` may go out again later.
+`409 chat-full` means the chat has carried its maximum; the page ends it.
 
 ### `chat.end` (POST)
 

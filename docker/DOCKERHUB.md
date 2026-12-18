@@ -58,6 +58,7 @@ can issue the certificate.
 | `GHOSTDROP_POW_BITS` | `16` | proof of work for write requests, `0` = off |
 | `GHOSTDROP_RATE_WRITE` | `30` | write requests per client and hour, `0` = no limit |
 | `GHOSTDROP_RATE_READ` | `300` | read requests per client and hour, `0` = no limit |
+| `GHOSTDROP_RATE_CHAT` | `10` | new chats per client and hour, `0` = no limit |
 | `GHOSTDROP_RECEIPT_DAYS` | `7` | days a read receipt stays available after expiry |
 | `GHOSTDROP_TRUSTED_PROXIES` | all private networks | proxies allowed to pass the client address |
 | `GHOSTDROP_IP_HEADER` | `X-Forwarded-For` | header with the client address |

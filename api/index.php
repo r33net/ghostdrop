@@ -74,6 +74,10 @@ $unlimited = ['info', 'chat.poll', 'chat.reveal', 'chat.send', 'chat.end'];
 if (!in_array($action, $unlimited, true)) {
     gd_rate_limit(in_array($action, $writes, true) ? 'write' : 'read');
 }
+if ($action === 'chat.open') {
+    // Few chats per client keep the server from turning into a relay.
+    gd_rate_limit('chat');
+}
 
 $data = $method === 'POST' ? gd_body() : $_GET;
 
@@ -265,6 +269,9 @@ switch ($action) {
             'seen' => ['a' => $now, 'b' => 0],
             'sent' => ['a' => 0, 'b' => 0],
             'queue' => ['a' => [], 'b' => []],
+            'last' => $now,
+            'bytes' => 0,
+            'rate' => ['a' => [0, 0], 'b' => [0, 0]],
         ];
         if (!gd_put('chats', $id, $chat)) {
             gd_fail(500, 'storage');
@@ -297,6 +304,7 @@ switch ($action) {
             $chat['ct'] = $cipherText;
             $chat['nb'] = $nonce;
             $chat['seen']['b'] = $now;
+            $chat['last'] = $now;
             return [null, $chat];
         });
         gd_send(201, ['ok' => true]);
@@ -324,6 +332,9 @@ switch ($action) {
             if ($side === 'b' && $chat['na'] !== null) {
                 $reply['nonce'] = $chat['na'];
             }
+            if ($chat['thb'] !== null) {
+                $reply['quiet_left'] = $chat['last'] + GD_CHAT_QUIET - $now;
+            }
             return [$reply, $changed ? $chat : false];
         });
         gd_send(200, $reply);
@@ -342,6 +353,7 @@ switch ($action) {
                 gd_fail(400, 'bad-nonce');
             }
             $chat['na'] = $nonce;
+            $chat['last'] = $now;
             return [null, $chat];
         });
         gd_send(200, ['ok' => true]);
@@ -368,6 +380,19 @@ switch ($action) {
             if (count($chat['queue'][$side]) >= GD_CHAT_QUEUE) {
                 gd_fail(429, 'queue-full');
             }
+            $minute = intdiv($now, 60);
+            [$window, $count] = $chat['rate'][$side] ?? [0, 0];
+            $count = $window === $minute ? $count + 1 : 1;
+            if ($count > GD_CHAT_RATE) {
+                header('Retry-After: ' . (60 - $now % 60));
+                gd_fail(429, 'slow-down');
+            }
+            if (($chat['bytes'] ?? 0) + strlen($blob) > GD_CHAT_BYTES) {
+                gd_fail(409, 'chat-full');
+            }
+            $chat['rate'][$side] = [$minute, $count];
+            $chat['bytes'] = ($chat['bytes'] ?? 0) + strlen($blob);
+            $chat['last'] = $now;
             $chat['queue'][$side][] = ['seq' => $seq, 'blob' => $blob];
             $chat['sent'][$side] = $seq;
             $chat['seen'][$side] = $now;

@@ -310,6 +310,51 @@ for (const backend of backends) {
       assert.equal((await post('chat.open', { public_key: 'abc', commit: a.commit, token_hash: a.tokenHash })).status, 400);
     });
 
+    async function openChat() {
+      const a = c.newChat();
+      const opened = await post('chat.open', { public_key: a.publicKey, commit: a.commit, token_hash: a.tokenHash, pow: await proof() });
+      return { a, opened, id: opened.status === 201 ? (await opened.json()).id : null };
+    }
+
+    test('chat: quiet time, message rate, chats per client', async () => {
+      const { a, id } = await openChat();
+      const info = await (await get('chat.get', { id })).json();
+      const b = c.joinChat(info.public_key, info.commit, a.fingerprint);
+      await post('chat.join', { id, ciphertext: b.cipherText, nonce: b.nonce, token_hash: b.tokenHash, pow: await proof() });
+      const pollA = await (await post('chat.poll', { id, token: a.token })).json();
+      assert.ok(pollA.quiet_left > 590 && pollA.quiet_left <= 600, `quiet_left ${pollA.quiet_left}`);
+      c.acceptChat(a, pollA.ciphertext, pollA.nonce);
+      await post('chat.reveal', { id, token: a.token, nonce: a.nonce });
+
+      // 30 messages a minute per side; a minute boundary may reset the count once.
+      let slowed = null;
+      for (let seq = 1; seq <= 62 && !slowed; seq++) {
+        const res = await post('chat.send', { id, token: a.token, seq, blob: 'A'.repeat(400) });
+        if (res.status === 429) slowed = res;
+        else assert.equal(res.status, 201);
+      }
+      assert.ok(slowed, 'expected a 429');
+      assert.equal((await slowed.json()).error, 'slow-down');
+      assert.ok(Number(slowed.headers.get('retry-after')) > 0);
+      // The other side may still write.
+      assert.equal((await post('chat.send', { id, token: b.token, seq: 1, blob: 'B'.repeat(400) })).status, 201);
+
+      // Ten minutes without a message end the chat.
+      await backend.quietChat(id);
+      assert.equal((await post('chat.poll', { id, token: a.token })).status, 404);
+      assert.equal((await (await get('chat.get', { id })).json()).exists, false);
+
+      // Ten new chats per client and hour.
+      let limited = null;
+      for (let i = 0; i < 12 && !limited; i++) {
+        const { opened } = await openChat();
+        if (opened.status === 429) limited = opened;
+        else assert.equal(opened.status, 201);
+      }
+      assert.ok(limited, 'expected a 429');
+      assert.equal((await limited.json()).error, 'rate-limit');
+    });
+
     test('rate limit for writes', async () => {
       const sealed = await c.sealSecret('x');
       let limited = null;

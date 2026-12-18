@@ -35,6 +35,7 @@
     "POW_BITS": "16",
     "RATE_WRITE": "30",
     "RATE_READ": "300",
+    "RATE_CHAT": "10",
     "RECEIPT_DAYS": "7"
   }
 

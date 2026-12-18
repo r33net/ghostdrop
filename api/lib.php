@@ -18,6 +18,9 @@ const GD_CHAT_JOIN = 900;              // seconds the second person has to join
 const GD_CHAT_IDLE = 120;              // a side that does not poll for this long ends the chat
 const GD_CHAT_LIFE = 14400;            // a chat ends after four hours at the latest
 const GD_CHAT_QUEUE = 100;             // undelivered messages per side
+const GD_CHAT_QUIET = 600;             // ten minutes without a message end the chat
+const GD_CHAT_RATE = 30;               // messages per side and minute
+const GD_CHAT_BYTES = 2000000;         // base64url characters per chat, both sides together
 
 function gd_config(): array
 {
@@ -31,13 +34,15 @@ function gd_config(): array
         'ttl_options' => [3600, 86400, 604800],
         'max_text_bytes' => 65536,
         'pow_bits' => 16,
-        'rate_limits' => ['write' => 30, 'read' => 300],
+        'rate_limits' => ['write' => 30, 'read' => 300, 'chat' => 10],
         'ip_header' => null,
         'receipt_days' => 7,
     ];
     $file = getenv('GHOSTDROP_CONFIG') ?: __DIR__ . '/config.php';
     $custom = is_file($file) ? require $file : [];
     $config = array_merge($defaults, is_array($custom) ? $custom : []);
+    // A config.php from before the chat names only write and read.
+    $config['rate_limits'] = (array) $config['rate_limits'] + $defaults['rate_limits'];
     // Blob limits follow from max_text_bytes unless config.php sets them.
     $limits = gd_blob_limits((int) $config['max_text_bytes']);
     $config['max_secret_blob'] = (int) ($config['max_secret_blob'] ?? $limits['secret']);
@@ -391,7 +396,7 @@ function gd_pow_verify(array $data): void
 
 // ---------------------------------------------------------------- chat
 
-/** Does the chat still run? Ends after the join window, idle time or lifetime. */
+/** Does the chat still run? Ends after the join window, idle or quiet time, or lifetime. */
 function gd_chat_alive(array $chat, int $now): bool
 {
     if (($chat['exp'] ?? 0) < $now || ($chat['seen']['a'] ?? 0) < $now - GD_CHAT_IDLE) {
@@ -400,7 +405,8 @@ function gd_chat_alive(array $chat, int $now): bool
     if (($chat['thb'] ?? null) === null) {
         return ($chat['join_exp'] ?? 0) >= $now;
     }
-    return ($chat['seen']['b'] ?? 0) >= $now - GD_CHAT_IDLE;
+    return ($chat['seen']['b'] ?? 0) >= $now - GD_CHAT_IDLE
+        && ($chat['last'] ?? 0) >= $now - GD_CHAT_QUIET;
 }
 
 /**
