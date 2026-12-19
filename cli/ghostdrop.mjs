@@ -5,7 +5,8 @@
 // Secrets never come in as arguments (they would end up in the shell history
 // and the process list): they are read from stdin, a file or a hidden prompt.
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs';
+import { readFileSync, mkdirSync, existsSync, chmodSync, openSync, writeSync, fsyncSync, closeSync, renameSync, unlinkSync, statSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -150,13 +151,80 @@ function loadState() {
 }
 
 /** The state holds private keys of open requests: readable by the owner only. */
-function saveState(state) {
+function writeAtomic(path, text) {
+  // Write a new file next to the old one and swap it in: a reader never sees half a file,
+  // and a crash leaves the old state intact.
+  const temp = `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  const fd = openSync(temp, 'wx', 0o600);
+  try {
+    writeSync(fd, text);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  try {
+    chmodSync(temp, 0o600);
+  } catch { /* not supported on this file system */ }
+  try {
+    renameSync(temp, path);
+  } catch (error) {
+    try { unlinkSync(temp); } catch { /* already gone */ }
+    throw error;
+  }
+}
+
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const STALE_MS = 30_000;
+
+/** A lock file next to the state, so two ghostdrop runs cannot overwrite each other. */
+function lock(path) {
+  const file = `${path}.lock`;
+  const wait = Number(process.env.GHOSTDROP_LOCK_WAIT_MS) || 10_000;
+  const until = Date.now() + wait;
+  for (;;) {
+    try {
+      const fd = openSync(file, 'wx', 0o600);
+      writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+      closeSync(fd);
+      return () => { try { unlinkSync(file); } catch { /* already gone */ } };
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+    // A lock whose owner is gone, or that is older than any real update, is left over from a crash.
+    let stale = false;
+    try {
+      const age = Date.now() - statSync(file).mtimeMs;
+      let pid = 0;
+      try { pid = JSON.parse(readFileSync(file, 'utf8')).pid; } catch { /* being written */ }
+      let alive = true;
+      if (pid) { try { process.kill(pid, 0); } catch (error) { alive = error.code === 'EPERM'; } }
+      stale = age > STALE_MS || (pid && !alive && age > 1000);
+    } catch { continue; /* removed meanwhile, try again */ }
+    if (stale) {
+      try { unlinkSync(file); } catch { /* someone else took it over */ }
+      continue;
+    }
+    if (Date.now() > until) throw new Fail(`the state file is in use by another ghostdrop run (${file}). Try again, or delete the lock file if no ghostdrop is running.`);
+    sleep(25 + Math.floor(Math.random() * 25));
+  }
+}
+
+/**
+ * Change the state under the lock: read the current file, apply only this run's change, write it back.
+ * Network calls stay outside, so the lock is held for milliseconds.
+ */
+function updateState(change) {
   const path = statePath();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(path, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
+  const unlock = lock(path);
   try {
-    chmodSync(path, 0o600);
-  } catch { /* not supported on this file system */ }
+    const state = loadState();
+    const result = change(state);
+    writeAtomic(path, JSON.stringify(state, null, 2) + '\n');
+    return result;
+  } finally {
+    unlock();
+  }
 }
 
 // -------------------------------------------------------------------- API
@@ -281,9 +349,9 @@ async function send(options) {
   });
   const link = `${server}#s/${id}/${sealed.key}`;
 
-  const state = loadState();
-  state.sent.push({ id, server, token: receipt.token, expires, created: Math.floor(Date.now() / 1000) });
-  saveState(state);
+  updateState((state) => {
+    state.sent.push({ id, server, token: receipt.token, expires, created: Math.floor(Date.now() / 1000) });
+  });
 
   const lines = [`Link:     ${link}`];
   if (generated) lines.push(`Password: ${password}`, '', 'Pass link and password on by two different routes.');
@@ -356,12 +424,12 @@ async function request(options) {
     ttl,
   });
   const link = `${server}#r/${id}/${created.fingerprint}`;
-  const state = loadState();
-  state.requests.push({
-    id, server, secretKey: created.secretKey, token: created.token,
-    fingerprint: created.fingerprint, note: options.note || '', expires,
+  updateState((state) => {
+    state.requests.push({
+      id, server, secretKey: created.secretKey, token: created.token,
+      fingerprint: created.fingerprint, note: options.note || '', expires,
+    });
   });
-  saveState(state);
   print(options, { link, id, fingerprint: created.fingerprint, expires }, [
     `Request link: ${link}`,
     `Check code:   ${gd.formatFingerprint(created.fingerprint)}`,
@@ -392,13 +460,14 @@ async function collect(options, [wanted]) {
   const open = state.requests.filter((entry) => !wanted || entry.id === wanted);
   if (wanted && open.length === 0) throw new Fail(`no stored request with the id ${wanted}`);
   const results = [];
+  const done = new Set();
   for (const entry of open) {
     let result;
     try {
       result = await call(entry.server, 'request.collect', { method: 'POST', body: { id: entry.id, token: entry.token } });
     } catch (error) {
       results.push({ id: entry.id, note: entry.note, status: 'gone', message: error.message });
-      state.requests = state.requests.filter((other) => other !== entry);
+      done.add(entry.id);
       continue;
     }
     if (result.status !== 'answered') {
@@ -408,9 +477,10 @@ async function collect(options, [wanted]) {
     // The server deleted the answer when it handed it over: keep the entry if decrypting fails.
     const secret = await gd.openAnswer(result.blob, entry.secretKey);
     results.push({ id: entry.id, note: entry.note, status: 'answered', secret });
-    state.requests = state.requests.filter((other) => other !== entry);
+    done.add(entry.id);
   }
-  saveState(state);
+  // Remove only what this run settled; requests added meanwhile by another run stay.
+  if (done.size) updateState((current) => { current.requests = current.requests.filter((other) => !done.has(other.id)); });
   if (options.json) return void process.stdout.write(JSON.stringify(results) + '\n');
   if (results.length === 0) return void process.stdout.write('No open requests.\n');
   for (const item of results) {
@@ -424,6 +494,7 @@ async function collect(options, [wanted]) {
 async function status(options) {
   const state = loadState();
   const results = [];
+  const gone = new Set();
   for (const entry of state.sent) {
     let receipt;
     try {
@@ -432,9 +503,9 @@ async function status(options) {
       receipt = { status: 'unknown', message: error.message };
     }
     results.push({ id: entry.id, server: entry.server, sent: entry.created, ...receipt });
-    if (receipt.status === 'gone') state.sent = state.sent.filter((other) => other !== entry);
+    if (receipt.status === 'gone') gone.add(entry.id);
   }
-  saveState(state);
+  if (gone.size) updateState((current) => { current.sent = current.sent.filter((other) => !gone.has(other.id)); });
   if (options.json) return void process.stdout.write(JSON.stringify(results) + '\n');
   if (results.length === 0) return void process.stdout.write('Nothing sent from this machine.\n');
   for (const item of results) {
@@ -472,11 +543,13 @@ async function forget(options, [id]) {
     // Withdraw it on the server too, so the link stops working.
     await call(request.server, 'request.cancel', { method: 'POST', body: { id, token: request.token } }).catch(() => {});
   }
-  const before = state.requests.length + state.sent.length;
-  state.requests = state.requests.filter((entry) => entry.id !== id);
-  state.sent = state.sent.filter((entry) => entry.id !== id);
-  if (state.requests.length + state.sent.length === before) throw new Fail(`nothing stored with the id ${id}`);
-  saveState(state);
+  const removed = updateState((current) => {
+    const before = current.requests.length + current.sent.length;
+    current.requests = current.requests.filter((entry) => entry.id !== id);
+    current.sent = current.sent.filter((entry) => entry.id !== id);
+    return before - current.requests.length - current.sent.length;
+  });
+  if (!removed && !request) throw new Fail(`nothing stored with the id ${id}`);
   print(options, { ok: true, id }, [request ? 'Request withdrawn and removed.' : 'Entry removed.']);
 }
 
