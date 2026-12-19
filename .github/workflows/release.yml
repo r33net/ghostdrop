@@ -37,6 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # all tags, so floating tags only move to the newest version
       - name: Version
         id: version
         run: sh scripts/release-version.sh "$TAG" >> "$GITHUB_OUTPUT"
@@ -77,19 +78,8 @@ jobs:
       - name: Publish the command line to npm
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          if ! npm view ghostdrop-cli name >/dev/null 2>&1; then
-            echo "::warning::ghostdrop-cli is not on npm yet. Publish the first version by hand, then add this workflow as trusted publisher."
-            exit 0
-          fi
-          # Running the release again must not fail on a version that is out already.
-          if npm view "ghostdrop-cli@$VERSION" version >/dev/null 2>&1; then echo "ghostdrop-cli@$VERSION is published already"; exit 0; fi
-          case $VERSION in *[!0-9.]*) dist=next ;; *) dist=latest ;; esac
-          # npm shows the README.md of the package root. The npm page gets the
-          # command line text from cli/README.md, the repository keeps its own.
-          cp cli/README.md README.md
-          npm publish --access public --tag "$dist"
-          git checkout -- README.md
+          NPM_TAG: ${{ steps.version.outputs.npm_tag }}
+        run: sh scripts/release-npm.sh "$VERSION" "$NPM_TAG"
       - name: Download for PHP hosts
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -98,12 +88,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
+          NPM_TAG: ${{ steps.version.outputs.npm_tag }}
         run: |
           # A release drafted by hand in the GitHub interface already exists
           # at this point; then only the files are added.
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" --clobber "ghostdrop-$VERSION.zip" "ghostdrop-$VERSION.zip.sha256"
           else
-            gh release create "$TAG" --verify-tag --title "ghostdrop $VERSION" --generate-notes \
+            # An older version released late does not become the latest release.
+            latest=true; [ "$NPM_TAG" = latest ] || latest=false
+            gh release create "$TAG" --verify-tag --latest="$latest" --title "ghostdrop $VERSION" --generate-notes \
               "ghostdrop-$VERSION.zip" "ghostdrop-$VERSION.zip.sha256"
           fi
