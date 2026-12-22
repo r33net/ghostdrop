@@ -590,8 +590,10 @@ async function status(options) {
       revoked: () => `revoked at ${date(item.revoked_at)}`,
       expired: () => `expired unopened at ${date(item.expired_at)}`,
       gone: () => 'no receipt on the server any more',
-      unknown: () => item.message,
-    }[item.status]();
+      // From the server: the secret is missing before its time without a
+      // recorded fetch. Not final; ask again later.
+      unknown: () => item.message || 'status unknown right now, try again later',
+    }[item.status]?.() ?? `status ${item.status}`;
     process.stdout.write(`${item.id}  sent ${date(item.sent)}  ${text}\n`);
   }
 }
@@ -605,9 +607,10 @@ async function revoke(options, [id]) {
     revoked: () => 'Revoked. The server deleted the secret, the link is worthless.',
     read: () => `Too late: the link was opened at ${date(result.read_at)}.`,
     expired: () => `Nothing to revoke: the secret expired unopened at ${date(result.expired_at)}.`,
-  }[result.status]();
+    unknown: () => 'The server cannot say right now whether the secret is still there. Try again later.',
+  }[result.status]?.() ?? `The server answered with the status "${result.status}".`;
   print(options, { id, ...result }, [text]);
-  if (result.status === 'read') process.exitCode = 1;
+  if (result.status !== 'revoked' && result.status !== 'expired') process.exitCode = 1;
 }
 
 async function forget(options, [id]) {
