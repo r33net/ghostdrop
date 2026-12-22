@@ -22,6 +22,8 @@ for (const backend of backends) {
     };
     const answerBlob = (req) => c.sealAnswer('antwort', req.publicKey, req.fingerprint);
 
+    // Reading the D1 database from the test takes a second per call (wrangler).
+    const rounds = backend.name === 'worker' ? 5 : 20;
     before(() => backend.start({ powBits: 0, rateWrite: 0 }));
     after(() => backend.stop());
 
@@ -52,7 +54,7 @@ for (const backend of backends) {
     });
 
     test('GD-05: an answer racing a cancel never survives it', async () => {
-      for (let round = 0; round < 20; round++) {
+      for (let round = 0; round < rounds; round++) {
         const req = await newRequest();
         const blob = await answerBlob(req);
         const [answer, cancel] = await Promise.all([
@@ -67,7 +69,7 @@ for (const backend of backends) {
     });
 
     test('GD-05: a second answer during collect is refused', async () => {
-      for (let round = 0; round < 20; round++) {
+      for (let round = 0; round < rounds; round++) {
         const req = await newRequest();
         assert.equal((await post('request.answer', { id: req.id, blob: await answerBlob(req) })).status, 201);
         const second = await answerBlob(req);
@@ -84,7 +86,7 @@ for (const backend of backends) {
 
     test('GD-07: fetch, receipt and revoke at once stay consistent', async () => {
       const sealed = await c.sealSecret('quittung');
-      for (let round = 0; round < 20; round++) {
+      for (let round = 0; round < rounds; round++) {
         const receipt = c.newReceipt();
         const { body } = await post('secret.create', { blob: sealed.blob, ttl: 3600, receipt_hash: receipt.tokenHash });
         const id = body.id;
@@ -105,6 +107,59 @@ for (const backend of backends) {
         }
         // A status read in the middle never reports the secret as expired.
         assert.ok(['waiting', 'read', 'revoked'].includes(status.body.status), `receipt in between: ${status.body.status}`);
+      }
+    });
+
+    async function readyChat() {
+      const a = c.newChat();
+      const { body: { id } } = await post('chat.open', { public_key: a.publicKey, commit: a.commit, token_hash: a.tokenHash });
+      const info = await get('chat.get', { id });
+      const b = c.joinChat(info.public_key, info.commit, a.fingerprint);
+      await post('chat.join', { id, ciphertext: b.cipherText, nonce: b.nonce, token_hash: b.tokenHash });
+      const pollA = (await post('chat.poll', { id, token: a.token })).body;
+      c.acceptChat(a, pollA.ciphertext, pollA.nonce);
+      await post('chat.reveal', { id, token: a.token, nonce: a.nonce });
+      return { id, a, b };
+    }
+
+    test('GD-12: two identical sends at once are both accepted, the message arrives once', async () => {
+      for (let round = 0; round < 10; round++) {
+        const { id, a, b } = await readyChat();
+        const message = { id, token: a.token, seq: 1, blob: 'A'.repeat(400) };
+        const [one, two] = await Promise.all([post('chat.send', message), post('chat.send', message)]);
+        assert.deepEqual([one.status, two.status].sort(), [200, 201]);
+        const got = (await post('chat.poll', { id, token: b.token })).body.messages;
+        assert.equal(got.length, 1);
+        // After the ack a late repeat must not bring the message back.
+        await post('chat.poll', { id, token: b.token, ack: 1 });
+        assert.equal((await post('chat.send', message)).status, 200);
+        assert.equal((await post('chat.poll', { id, token: b.token })).body.messages.length, 0);
+        assert.equal((await post('chat.send', { ...message, seq: 2 })).status, 201);
+      }
+    });
+
+    test('GD-14: the body limit counts bytes, with and without Content-Length', async () => {
+      const info = await get('info', {});
+      const limit = Math.max(info.max_secret_blob, info.max_answer_blob, 5900) + 4096;
+      // {"id":"x","pad":"ää…"} padded to the given size in bytes.
+      const sized = (bytes) => {
+        const head = '{"id":"x","pad":"';
+        const room = bytes - head.length - 2;
+        return `${head}${'ä'.repeat(Math.floor(room / 2))}${room % 2 ? 'a' : ''}"}`;
+      };
+      const send = (text, chunked) => fetch(`${backend.base}?a=secret.take`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        ...(chunked
+          ? { body: new ReadableStream({ start(ctl) { ctl.enqueue(new TextEncoder().encode(text)); ctl.close(); } }), duplex: 'half' }
+          : { body: text }),
+      }).then((res) => res.json());
+      for (const chunked of [false, true]) {
+        assert.equal(new TextEncoder().encode(sized(limit)).length, limit);
+        // At the limit the body is read and the id is checked next.
+        assert.equal((await send(sized(limit), chunked)).error, 'bad-id', `at the limit, chunked ${chunked}`);
+        // One byte more is refused, although in UTF-16 the text is much shorter.
+        assert.equal((await send(sized(limit + 1), chunked)).error, 'bad-json', `one byte over, chunked ${chunked}`);
       }
     });
 
