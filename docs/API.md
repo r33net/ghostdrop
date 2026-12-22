@@ -27,7 +27,7 @@ document encrypts before it sends and decrypts after it fetches.
 |---|---|
 | Entry point | `<base>/api/index.php?a=<action>`, on most servers also `<base>/api/?a=<action>` |
 | Methods | `GET` for reads, `POST` for everything that changes or consumes something |
-| Request body | JSON, `Content-Type: application/json`, at most the largest blob limit plus 4096 bytes |
+| Request body | JSON in UTF-8, `Content-Type: application/json`, at most the largest blob limit plus 4096 bytes. Both backends count bytes and stop reading at the limit (`400 bad-json`), with or without `Content-Length`; invalid UTF-8 is `bad-json` too |
 | Response body | JSON, `Content-Type: application/json; charset=utf-8` |
 | Binary values | base64url without padding (`A-Z a-z 0-9 - _`) |
 | Ids | 22 base64url characters (16 random bytes), created by the server |
@@ -65,7 +65,7 @@ Errors come as an HTTP status with a JSON body `{"error": "<code>"}`.
 | 429 | `queue-full` | chat: 100 messages are waiting for the other side |
 | 429 | `slow-down` | chat: more than 30 messages from one side in this minute |
 | 429 | `rate-limit` | too many requests from this client this hour, see `Retry-After` (seconds); `info` is not counted |
-| 500 | `storage` | the server could not write to its data folder |
+| 500 | `storage` | the server could not write to its data folder. Nothing was stored, a `secret.take` that fails this way hands out nothing and leaves the secret readable |
 
 The server does not say whether a missing secret was fetched or has expired.
 
@@ -132,7 +132,8 @@ Tells whether a secret exists, without consuming it. Use it before showing a
 ### `secret.take` (POST)
 
 Returns the secret and deletes it in the same step. Of several simultaneous
-calls exactly one succeeds.
+calls exactly one succeeds. The read receipt is marked in the same step: it
+says `read` exactly when the blob has left the server.
 
 ```json
 {"id": "GfHQbbrwKxrJMht3afJkTg"}
@@ -163,6 +164,7 @@ Response `200`, one of:
 {"status": "read", "read_at": 1797003412}
 {"status": "revoked", "revoked_at": 1797003412}
 {"status": "expired", "expired_at": 1797086400}
+{"status": "unknown"}
 {"status": "gone"}
 ```
 
@@ -170,7 +172,10 @@ Response `200`, one of:
 that the intended recipient was the one who fetched it. `expired` means the
 secret ran out unread. `gone` means there is no receipt for this id: none was
 requested, or it has expired. `revoked` means the sender deleted the secret
-with `secret.revoke`. Response `403` with `token` for a wrong token.
+with `secret.revoke`. `unknown` means the secret is missing before its expiry
+although neither a fetch nor a revoke was recorded (lost on the server). It is
+not a final answer: ask again later. Response `403` with `token` for a wrong
+token.
 
 ### `secret.revoke` (POST)
 
@@ -188,9 +193,11 @@ Response `200`, one of:
 {"status": "revoked", "revoked_at": 1797003412}
 {"status": "read", "read_at": 1797003412}
 {"status": "expired", "expired_at": 1797086400}
+{"status": "unknown"}
 ```
 
-`revoked` means the blob is deleted; a second call returns the same answer.
+Of a revoke and a fetch at the same moment exactly one wins, and the receipt
+says which. `unknown` as for `secret.receipt`. `revoked` means the blob is deleted; a second call returns the same answer.
 `read` and `expired` mean there was nothing left to delete. After a revoke,
 `secret.status` and `secret.take` answer exactly as for a fetched or expired
 secret, so the holder of the link cannot tell the cases apart. Response `404`
@@ -250,13 +257,16 @@ Stores the encrypted answer. Each request takes one answer.
 | `pow` | object | see [Proof of work](#proof-of-work) |
 
 Response `201`: `{"ok": true}`. Response `409` with `answered` if an answer is
-already stored, `404` with `gone` if the request no longer exists. The answer
-expires together with the request.
+already stored, `404` with `gone` if the request no longer exists, also when a
+`request.cancel` or `request.collect` came in while the answer was on its way:
+then nothing is stored. A storage error is `500 storage`, never `409`. The
+answer expires together with the request.
 
 ### `request.collect` (POST)
 
-Returns the answer and deletes request and answer. Needs the token whose hash
-was given to `request.create`.
+Returns the answer and deletes request and answer in one step, so no second
+answer can arrive in between. Needs the token whose hash was given to
+`request.create`.
 
 ```json
 {"id": "Aek7_X8-YWRXvjrVbWeJdQ", "token": "…"}
@@ -366,7 +376,10 @@ server checks it against `commit` (`400 bad-nonce`). Only A may call it
 
 `{"id", "token", "seq", "blob"}`. `seq` starts at 1 and goes up by one per
 side. Allowed after `chat.reveal`. `201` stores the message; the same `seq`
-again answers `200` and stores nothing, any other number `409 seq`. A full
+again answers `200` and stores nothing, also when two identical calls arrive at
+the same moment or the other side has already acknowledged the message; any
+other number `409 seq`. After a failed send a client repeats the same `seq`
+with the same blob before it sends anything new. A full
 queue answers `429 queue-full`, too many messages this minute `429 slow-down`;
 in both cases nothing is stored and the same `seq` may go out again later.
 `409 chat-full` means the chat has carried its maximum; the page ends it.

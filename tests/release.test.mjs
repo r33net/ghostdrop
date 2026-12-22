@@ -99,3 +99,46 @@ test('G2: an older npm that answers a missing version with empty output counts a
   assert.equal(r.status, 0);
   assert.equal(r.published, 'cli readme\n');
 });
+
+// GD-15: overlapping releases. The floating tags are worked out after the
+// build, from the tags at that moment, with a simulated docker. Nothing is pushed.
+const floating = (version, existing) => {
+  const dir = project(version);
+  mkdirSync(join(dir, 'bin'));
+  writeFileSync(join(dir, 'bin', 'docker'), `#!/bin/sh\necho "$*" >> ${JSON.stringify(join(dir, 'docker.log'))}\n`);
+  chmodSync(join(dir, 'bin', 'docker'), 0o755);
+  mkdirSync(join(dir, 'scripts'));
+  writeFileSync(join(dir, 'scripts', 'release-version.sh'), readFileSync(join(scripts, 'release-version.sh')));
+  writeFileSync(join(dir, 'scripts', 'release-floating.sh'), readFileSync(join(scripts, 'release-floating.sh')));
+  const r = spawnSync('sh', ['scripts/release-floating.sh', version], {
+    cwd: dir, encoding: 'utf8',
+    env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, RELEASE_TAGS: existing.join(' '), IMAGES: 'example/ghostdrop' },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const log = existsSync(join(dir, 'docker.log')) ? readFileSync(join(dir, 'docker.log'), 'utf8').trim().split('\n') : [];
+  return { out: Object.fromEntries(r.stdout.trim().split('\n').map((l) => l.split('='))), log };
+};
+
+test('GD-15: 0.4.1 started first but finishing after 0.4.2 does not take latest back', () => {
+  // When 0.4.1 started, it was the newest version …
+  assert.equal(versionOf('v0.4.1', ['v0.4.0']).tags, '0.4.1 0.4 latest');
+  // … but 0.4.2 was released while 0.4.1 was still building.
+  const late = floating('0.4.1', ['v0.4.0', 'v0.4.1', 'v0.4.2']);
+  assert.deepEqual(late.out, { floating: '', npm_tag: 'maint-0.4' });
+  assert.deepEqual(late.log, []);
+  const newest = floating('0.4.2', ['v0.4.0', 'v0.4.1', 'v0.4.2']);
+  assert.deepEqual(newest.out, { floating: '0.4 latest', npm_tag: 'latest' });
+  assert.deepEqual(newest.log, [
+    'buildx imagetools create -t example/ghostdrop:0.4 example/ghostdrop:0.4.2',
+    'buildx imagetools create -t example/ghostdrop:latest example/ghostdrop:0.4.2',
+  ]);
+});
+
+test('GD-15: the workflow queues releases and builds only the version tag', () => {
+  const yml = readFileSync('.github/workflows/release.yml', 'utf8');
+  assert.match(yml, /concurrency:\s*\n\s*group: release-publish\s*\n\s*cancel-in-progress: false\s*\n\s*queue: max/);
+  const build = yml.slice(yml.indexOf('- name: Build and push the version'), yml.indexOf('- name: Floating tags'));
+  assert.ok(build.length > 0, 'floating tags come after the build');
+  assert.doesNotMatch(build, /TAGS|latest/);
+  assert.match(yml, /NPM_TAG: \$\{\{ steps\.floating\.outputs\.npm_tag \}\}[\s\S]*NPM_TAG: \$\{\{ steps\.floating\.outputs\.npm_tag \}\}/);
+});

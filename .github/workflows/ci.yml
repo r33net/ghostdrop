@@ -27,6 +27,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: The committed browser bundle matches a fresh build
+        # public/js/vendor/ is committed so a file upload is enough to deploy.
+        # Rebuilt from the lockfile it must come out byte for byte the same.
+        run: |
+          npm run build:vendor
+          git diff --exit-code -- public/js/vendor/
+          test -z "$(git status --porcelain -- public/js/vendor/)"
       - name: PHP syntax
         run: |
           php -v
@@ -46,6 +53,21 @@ jobs:
           GHOSTDROP_DOMAIN: ghostdrop.example.org
           ACME_EMAIL: admin@example.org
         run: for file in docker/compose.*.yml; do docker compose -f "$file" config -q; done
+
+  windows:
+    name: Command line on Windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # State file: parallel runs, lock, and its permissions as Windows ACL.
+      - run: node --test tests/state.test.mjs tests/cli-errors.test.mjs
 
   image:
     name: Image build and scan

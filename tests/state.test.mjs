@@ -30,7 +30,8 @@ test('parallel forget loses no change and keeps unrelated entries', async () => 
   const state = JSON.parse(readFileSync(path, 'utf8'));
   assert.deepEqual(state.sent.map((e) => e.id), [], 'every forget took effect');
   assert.deepEqual(state.requests.map((e) => e.id), ['keep'], 'the open request with its key survives');
-  assert.equal(statSync(path).mode & 0o777, 0o600);
+  // Unix mode only means something on POSIX; Windows is checked by its ACL below.
+  if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
   assert.deepEqual(readdirSync(dir).filter((n) => n !== 'state.json'), [], 'no lock or temp file left');
 });
 
@@ -52,4 +53,22 @@ test('a live lock makes ghostdrop wait and then fail without touching the file',
   assert.notEqual(result.code, 0);
   assert.match(result.stderr, /state file is in use/);
   assert.equal(readFileSync(path, 'utf8'), before);
+});
+
+// GD-16: on Windows the file has no Unix mode; it must not be open to everyone.
+// The ACL is read as SIDs, so the check works whatever the system language.
+test('Windows: the state file is not readable by Everyone, Users or Authenticated Users', { skip: process.platform !== 'win32' && 'Windows only' }, async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { path } = fresh(1);
+  const result = await run(['forget', 'id0'], { GHOSTDROP_STATE: path, SystemRoot: process.env.SystemRoot });
+  assert.equal(result.code, 0, result.stderr);
+  const script = `(Get-Acl -LiteralPath '${path.replace(/'/g, "''")}').Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }`;
+  // PowerShell 7 (pwsh) if present. Windows PowerShell 5 fails to load Get-Acl when it
+  // inherits the module path of PowerShell 7 (as on GitHub runners), so it runs without it.
+  const { PSModulePath: _, ...plain } = process.env;
+  let acl = spawnSync('pwsh', ['-NoProfile', '-Command', script], { encoding: 'utf8' });
+  if (acl.error || acl.status !== 0) acl = spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', env: plain });
+  assert.equal(acl.status, 0, acl.stderr);
+  const sids = acl.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  for (const open of ['S-1-1-0', 'S-1-5-32-545', 'S-1-5-11']) assert.ok(!sids.includes(open), `${open} may read the state file`);
 });

@@ -62,6 +62,25 @@ function gd_blob_limits(int $maxText): array
     return ['secret' => $chars(2 + 16 + 12 + $padded + 16), 'answer' => $chars(2 + 1120 + 12 + $padded + 16)];
 }
 
+/**
+ * Pause point for the tests (tests/races.test.mjs). Only active with
+ * 'test_hooks' => true in config.php: the first request that reaches the point
+ * named in data/test-pause waits there, so a test can run another request in
+ * the gap. Never set test_hooks on a real server.
+ */
+function gd_test_point(string $name): void
+{
+    if (empty(gd_config()['test_hooks'])) {
+        return;
+    }
+    $file = gd_dir('') . '/test-pause';
+    $raw = @file_get_contents($file);
+    if ($raw === false || !preg_match('/^([a-z.]+) (\d+)$/', trim($raw), $match) || $match[1] !== $name || !@unlink($file)) {
+        return;
+    }
+    usleep((int) $match[2] * 1000);
+}
+
 function gd_dir(string $name): string
 {
     $dir = rtrim(gd_config()['data_dir'], '/') . '/' . $name;
@@ -183,16 +202,89 @@ function gd_path(string $kind, string $id): string
     return gd_dir($kind) . '/' . $id . '.json';
 }
 
-/** Writes a new record. Fails if the file already exists. */
-function gd_put(string $kind, string $id, array $record): bool
+/**
+ * Lock for everything that touches one id: create, take, replace, delete and
+ * the cleanup. 256 fixed lock files, chosen by a hash of the id, are never
+ * deleted, so two requests always lock the same file. Returns a handle for
+ * gd_unlock(); with $wait = false it returns null when the lock is taken.
+ */
+function gd_lock(string $id, bool $wait = true)
 {
-    $handle = @fopen(gd_path($kind, $id), 'x');
+    $dir = gd_dir('locks');
+    $handle = @fopen($dir . '/' . substr(hash('sha256', $id), 0, 2), 'c');
     if ($handle === false) {
-        return false;
+        gd_fail(500, 'storage');
     }
-    fwrite($handle, json_encode($record, JSON_UNESCAPED_SLASHES));
+    if (!flock($handle, $wait ? LOCK_EX : LOCK_EX | LOCK_NB)) {
+        fclose($handle);
+        if ($wait) {
+            gd_fail(500, 'storage');
+        }
+        return null;
+    }
+    return $handle;
+}
+
+function gd_unlock($handle): void
+{
+    flock($handle, LOCK_UN);
     fclose($handle);
-    return true;
+}
+
+/** Runs $work under the lock for $id. */
+function gd_locked(string $id, callable $work): mixed
+{
+    $lock = gd_lock($id);
+    try {
+        return $work();
+    } finally {
+        gd_unlock($lock);
+    }
+}
+
+/**
+ * Writes the whole record to a temporary file next to its place. Returns the
+ * temporary path, or null if not every byte reached the disk.
+ */
+function gd_write_temp(string $path, array $record): ?string
+{
+    $json = json_encode($record, JSON_UNESCAPED_SLASHES);
+    $temp = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
+    $handle = @fopen($temp, 'x');
+    if ($handle === false) {
+        return null;
+    }
+    $written = @fwrite($handle, $json);
+    $flushed = @fflush($handle);
+    $closed = @fclose($handle);
+    if ($written !== strlen($json) || !$flushed || !$closed) {
+        @unlink($temp);
+        return null;
+    }
+    return $temp;
+}
+
+/**
+ * Writes a new record: 'ok', 'exists' if there is one already, or 'error'.
+ * The record appears complete or not at all (rename is atomic). The caller
+ * holds gd_lock($id), which keeps the existence check and the rename together.
+ */
+function gd_put(string $kind, string $id, array $record): string
+{
+    $path = gd_path($kind, $id);
+    if (file_exists($path)) {
+        return 'exists';
+    }
+    $temp = gd_write_temp($path, $record);
+    if ($temp === null) {
+        return 'error';
+    }
+    gd_test_point('put.written');
+    if (!@rename($temp, $path)) {
+        @unlink($temp);
+        return 'error';
+    }
+    return 'ok';
 }
 
 /** Reads a record without removing it. Expired records count as missing. */
@@ -206,60 +298,59 @@ function gd_peek(string $kind, string $id): ?array
     return $record;
 }
 
-/**
- * Reads a record and removes it in one step. rename() is atomic, so when two
- * requests race for the same record exactly one of them gets it.
- */
-function gd_take(string $kind, string $id): ?array
+/** Overwrites an existing record in one step. False if that failed. */
+function gd_replace(string $kind, string $id, array $record): bool
 {
     $path = gd_path($kind, $id);
-    $claimed = $path . '.' . bin2hex(random_bytes(8)) . '.taken';
-    if (!@rename($path, $claimed)) {
-        return null;
+    $temp = gd_write_temp($path, $record);
+    if ($temp === null) {
+        return false;
     }
-    $raw = file_get_contents($claimed);
-    @unlink($claimed);
-    $record = $raw === false ? null : json_decode($raw, true);
-    if (!is_array($record) || ($record['exp'] ?? 0) < time()) {
-        return null;
+    if (!@rename($temp, $path)) {
+        @unlink($temp);
+        return false;
     }
-    return $record;
+    return true;
 }
 
-/** Overwrites an existing record. */
-function gd_replace(string $kind, string $id, array $record): void
+/** Deletes a record. True if it is gone afterwards. */
+function gd_delete(string $kind, string $id): bool
 {
-    @file_put_contents(gd_path($kind, $id), json_encode($record, JSON_UNESCAPED_SLASHES), LOCK_EX);
+    $path = gd_path($kind, $id);
+    return @unlink($path) || !file_exists($path);
 }
 
-function gd_delete(string $kind, string $id): void
-{
-    @unlink(gd_path($kind, $id));
-}
-
-/** Removes expired records and stale helper files. */
+/**
+ * Removes expired records and stale helper files. A record is only read and
+ * removed under its lock; an id that is busy right now waits for the next run.
+ * Temporary files belong to a write in progress and stay for a minute.
+ */
 function gd_sweep(): int
 {
     $removed = 0;
     $now = time();
-    foreach (glob(gd_dir('chats') . '/*.json') ?: [] as $file) {
-        $chat = json_decode((string) @file_get_contents($file), true);
-        if (!is_array($chat) || !gd_chat_alive($chat, $now)) {
-            $removed += (int) @unlink($file);
-        }
-    }
-    foreach (['secrets', 'requests', 'answers', 'receipts'] as $kind) {
+    foreach (['secrets', 'requests', 'answers', 'receipts', 'chats'] as $kind) {
         foreach (glob(gd_dir($kind) . '/*') ?: [] as $file) {
-            if (str_ends_with($file, '.taken')) {
+            $name = basename($file);
+            if (!preg_match('/^([A-Za-z0-9_-]{22})\.json$/', $name, $match)) {
+                // Temporary files of a write and .taken files of older versions.
                 if (filemtime($file) < $now - 60) {
                     $removed += (int) @unlink($file);
                 }
                 continue;
             }
+            $lock = gd_lock($match[1], false);
+            if ($lock === null) {
+                continue;
+            }
             $record = json_decode((string) @file_get_contents($file), true);
-            if (!is_array($record) || ($record['exp'] ?? 0) < $now) {
+            $dead = $kind === 'chats'
+                ? !is_array($record) || !gd_chat_alive($record, $now)
+                : !is_array($record) || ($record['exp'] ?? 0) < $now;
+            if ($dead) {
                 $removed += (int) @unlink($file);
             }
+            gd_unlock($lock);
         }
     }
     foreach (['pow' => GD_POW_MAX_AGE + 60, 'rate' => 7200] as $kind => $age) {
@@ -410,43 +501,33 @@ function gd_chat_alive(array $chat, int $now): bool
 }
 
 /**
- * Opens the chat file with a lock and passes the record to $change. $change
- * returns the new record, null to delete the chat, or false to keep it as
- * is. The lock keeps two requests from writing at the same time.
+ * Reads the chat under its lock and passes the record to $change. $change
+ * returns [result, new record], with null to delete the chat or false to keep
+ * it as is. The new record replaces the file in one step.
  */
 function gd_chat_update(string $id, callable $change): mixed
 {
-    $path = gd_path('chats', $id);
-    $handle = @fopen($path, 'r+');
-    if ($handle === false) {
-        gd_fail(404, 'gone');
-    }
-    flock($handle, LOCK_EX);
-    $chat = json_decode((string) stream_get_contents($handle), true);
-    $now = time();
-    if (!is_array($chat) || !gd_chat_alive($chat, $now)) {
-        flock($handle, LOCK_UN);
-        fclose($handle);
-        @unlink($path);
-        gd_fail(404, 'gone');
-    }
-    try {
+    return gd_locked($id, function () use ($id, $change) {
+        $raw = @file_get_contents(gd_path('chats', $id));
+        if ($raw === false) {
+            gd_fail(404, 'gone');
+        }
+        $chat = json_decode($raw, true);
+        $now = time();
+        if (!is_array($chat) || !gd_chat_alive($chat, $now)) {
+            gd_delete('chats', $id);
+            gd_fail(404, 'gone');
+        }
         [$result, $chat] = $change($chat, $now);
-    } catch (Throwable $error) {
-        flock($handle, LOCK_UN);
-        fclose($handle);
-        throw $error;
-    }
-    if ($chat === null) {
-        @unlink($path);
-    } elseif ($chat !== false) {
-        ftruncate($handle, 0);
-        rewind($handle);
-        fwrite($handle, json_encode($chat, JSON_UNESCAPED_SLASHES));
-    }
-    flock($handle, LOCK_UN);
-    fclose($handle);
-    return $result;
+        if ($chat === null) {
+            if (!gd_delete('chats', $id)) {
+                gd_fail(500, 'storage');
+            }
+        } elseif ($chat !== false && !gd_replace('chats', $id, $chat)) {
+            gd_fail(500, 'storage');
+        }
+        return $result;
+    });
 }
 
 /** Which side the token belongs to: 'a', 'b' or a 403. */

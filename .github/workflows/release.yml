@@ -27,6 +27,13 @@ jobs:
     needs: verify
     runs-on: ubuntu-24.04
     environment: release
+    # One release at a time, all of them queued (none is dropped). The order
+    # is not guaranteed, so the floating tags are worked out again after the
+    # build, from the tags as they are then (scripts/release-floating.sh).
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       packages: write
@@ -52,16 +59,16 @@ jobs:
         run: |
           printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io -u r33net --password-stdin
           printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-      - name: Build and push
+      - name: Build and push the version
+        # Only the version's own tag here; it never changes once published.
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          TAGS: ${{ steps.version.outputs.tags }}
           REVISION: ${{ github.sha }}
         run: |
           docker buildx create --use
           set --
           for image in docker.io/r33net/ghostdrop ghcr.io/r33net/ghostdrop; do
-            for tag in $TAGS; do set -- "$@" -t "$image:$tag"; done
+            set -- "$@" -t "$image:$VERSION"
           done
           docker buildx build -f docker/Dockerfile \
             --platform linux/amd64,linux/arm64 \
@@ -70,6 +77,11 @@ jobs:
             --build-arg "CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --provenance=mode=max --sbom=true \
             --push "$@" .
+      - name: Floating tags
+        id: floating
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: sh scripts/release-floating.sh "$VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24 # trusted publishing needs npm 11.5.1 or later
@@ -78,7 +90,7 @@ jobs:
       - name: Publish the command line to npm
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          NPM_TAG: ${{ steps.version.outputs.npm_tag }}
+          NPM_TAG: ${{ steps.floating.outputs.npm_tag }}
         run: sh scripts/release-npm.sh "$VERSION" "$NPM_TAG"
       - name: Download for PHP hosts
         env:
@@ -88,7 +100,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
-          NPM_TAG: ${{ steps.version.outputs.npm_tag }}
+          NPM_TAG: ${{ steps.floating.outputs.npm_tag }}
         run: |
           # A release drafted by hand in the GitHub interface already exists
           # at this point; then only the files are added.

@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="light dark">
 <title>ghostdrop: hand over secrets once</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/ghostdrop.css?v=32">
-<script src="js/boot.js?v=32"></script>
+<link rel="stylesheet" href="css/ghostdrop.css?v=34">
+<script src="js/boot.js?v=34"></script>
 </head>
 <body>
 <div class="page">
@@ -45,49 +45,52 @@
 <section id="view-home" hidden>
   <p class="lead" data-i18n="lead"></p>
 
+  <div class="tool">
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" id="tab-send" aria-controls="panel-send" data-i18n="tab.send"></button>
-    <button type="button" role="tab" id="tab-request" aria-controls="panel-request" data-i18n="tab.request"></button>
-    <button type="button" role="tab" id="tab-chat" aria-controls="panel-chat" data-i18n="tab.chat"></button>
-    <button type="button" role="tab" id="tab-status" aria-controls="panel-status"><span data-i18n="tab.status"></span><span class="tab-count" id="status-count" hidden></span></button>
+    <button type="button" role="tab" id="tab-send" aria-controls="panel-send"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3"/></svg><span data-i18n="tab.send"></span></button>
+    <button type="button" role="tab" id="tab-request" aria-controls="panel-request"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg><span data-i18n="tab.request"></span></button>
+    <button type="button" role="tab" id="tab-chat" aria-controls="panel-chat"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11a9 8 0 0 1-9 8 9.5 9.5 0 0 1-4-.8L3 20l1.5-4.4A7.6 7.6 0 0 1 3 11a9 8 0 0 1 18 0Z"/></svg><span data-i18n="tab.chat"></span></button>
+    <button type="button" role="tab" id="tab-status" aria-controls="panel-status"><svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2"/></svg><span data-i18n="tab.status"></span><span class="tab-count" id="status-count" hidden></span></button>
   </div>
 
   <div id="panel-send" role="tabpanel" aria-labelledby="tab-send">
     <form id="send-form" novalidate>
       <label for="send-text" data-i18n="send.label"></label>
-      <textarea id="send-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="send.placeholder" data-file-drop required></textarea>
-      <div class="text-tools">
-        <p class="count" id="send-count" aria-live="polite"></p>
-        <label class="btn btn-quiet file-pick"><input type="file" data-file-for="send-text" hidden><span data-i18n="file.load"></span></label>
-      </div>
-
-      <div class="field">
-        <label for="send-label" data-i18n="send.noteLabel"></label>
-        <input id="send-label" type="text" maxlength="80" autocomplete="off">
-      </div>
-      <p class="hint" data-i18n="send.noteHint"></p>
-
-      <fieldset class="choice">
-        <legend data-i18n="send.pwLegend"></legend>
-        <label><input type="radio" name="send-pw" value="auto" checked> <span data-i18n="send.pwAuto"></span></label>
-        <label><input type="radio" name="send-pw" value="own"> <span data-i18n="send.pwOwn"></span></label>
-        <label><input type="radio" name="send-pw" value="none"> <span data-i18n="send.pwNone"></span></label>
-      </fieldset>
-      <p class="hint" id="send-password-hint"></p>
-
-      <div class="row">
-        <div class="field" id="send-password-field" hidden>
-          <label for="send-password" data-i18n="send.password"></label>
-          <input id="send-password" type="password" autocomplete="new-password">
+      <div class="box">
+        <textarea id="send-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" data-i18n-placeholder="send.placeholder" data-file-drop required></textarea>
+        <div class="text-tools">
+          <label class="file-pick"><input type="file" data-file-for="send-text" hidden><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11 12 20a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.3-8.3"/></svg><span data-i18n="file.load"></span></label>
+          <p class="count" id="send-count" aria-live="polite"></p>
         </div>
-        <div class="field field-narrow">
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <label for="send-pw" data-i18n="send.pwLegend"></label>
+          <select id="send-pw">
+            <option value="auto" data-i18n="send.pwAuto"></option>
+            <option value="own" data-i18n="send.pwOwn"></option>
+            <option value="none" data-i18n="send.pwNone"></option>
+          </select>
+        </div>
+        <div class="field">
           <label for="send-ttl" data-i18n="ttl"></label>
           <select id="send-ttl"></select>
         </div>
-        <div class="field-action">
-          <button type="submit" class="btn btn-primary" id="send-submit" data-i18n="send.submit"></button>
-        </div>
       </div>
+      <p class="hint" id="send-password-hint"></p>
+      <div class="field" id="send-password-field" hidden>
+        <label for="send-password" data-i18n="send.password"></label>
+        <input id="send-password" type="password" autocomplete="new-password">
+      </div>
+
+      <details class="note-toggle" id="send-note">
+        <summary><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg><span data-i18n="send.noteAdd"></span></summary>
+        <input id="send-label" type="text" maxlength="80" autocomplete="off" data-i18n-aria-label="send.noteLabel">
+        <p class="hint" data-i18n="send.noteHint"></p>
+      </details>
+
+      <button type="submit" class="btn btn-primary btn-wide" id="send-submit"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-1.5 1.5M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l1.5-1.5"/></svg><span data-i18n="send.submit"></span></button>
 
       <p class="notice notice-warn" id="send-error" role="alert" hidden></p>
     </form>
@@ -115,7 +118,8 @@
         <li id="send-done-auto" data-i18n="send.doneAuto" hidden></li>
         <li id="send-done-own" data-i18n="send.doneOwn" hidden></li>
         <li id="send-done-none" data-i18n="send.doneNone" hidden></li>
-        <li data-i18n="send.doneReceipt"></li>
+        <li id="send-done-receipt" data-i18n="send.doneReceipt"></li>
+        <li id="send-done-unsaved" data-i18n="send.doneUnsaved" hidden></li>
       </ul>
       <div class="result-actions">
         <button type="button" class="btn" id="send-again" data-i18n="send.again"></button>
@@ -141,7 +145,7 @@
       </div>
       <p class="hint" data-i18n="request.labelHint"></p>
       <p class="notice notice-warn" id="request-error" role="alert" hidden></p>
-      <button type="submit" class="btn btn-primary" id="request-submit" data-i18n="request.submit"></button>
+      <button type="submit" class="btn btn-primary btn-wide" id="request-submit" data-i18n="request.submit"></button>
     </form>
 
     <div id="request-result" class="result" hidden>
@@ -176,7 +180,7 @@
       <li data-i18n="chat.intro3"></li>
     </ul>
     <p class="notice notice-warn" id="chat-start-error" role="alert" hidden></p>
-    <button type="button" class="btn btn-primary" id="chat-start" data-i18n="chat.start"></button>
+    <button type="button" class="btn btn-primary btn-wide" id="chat-start" data-i18n="chat.start"></button>
   </div>
 
   <div id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
@@ -199,46 +203,53 @@
     </section>
   </div>
 
+  </div>
+
   <section class="trust" aria-labelledby="trust-title">
     <h2 id="trust-title" class="sr-only" data-i18n="trust.title"></h2>
     <ul class="stations">
       <li>
-        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="22" width="15" height="13" rx="2.5"/><path d="M6.5 22v-4a4 4 0 0 1 8 0v4"/>
           <rect x="30" y="22" width="15" height="13" rx="2.5"/><path d="M33.5 22v-4a4 4 0 0 1 8 0v4"/>
           <path d="M19 28.5h10" stroke-dasharray="2 3.3"/>
         </svg>
         <h3 data-i18n="trust.1.title"></h3>
-        <p data-i18n="trust.1.text"></p>
+        <p data-i18n="trust.1.short"></p>
       </li>
       <li>
-        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M8 44V22a16 16 0 0 1 32 0v22l-5.4-4.6-5.3 4.6-5.3-4.6-5.3 4.6-5.3-4.6z" stroke-dasharray="4 3.5"/>
           <path d="M19 22h.01M29 22h.01" stroke-width="3.5"/>
         </svg>
         <h3 data-i18n="trust.2.title"></h3>
-        <p data-i18n="trust.2.text"></p>
+        <p data-i18n="trust.2.short"></p>
       </li>
       <li>
-        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M17 14 6 24l11 10M31 14l11 10-11 10M27 9l-6 30"/>
         </svg>
         <h3 data-i18n="trust.3.title"></h3>
-        <p><span data-i18n="trust.3.text"></span> <a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="trust.3.link"></a></p>
+        <p><a href="https://github.com/r33net/ghostdrop" rel="noopener" data-i18n="trust.3.short"></a></p>
       </li>
       <li>
-        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <ellipse cx="24" cy="24" rx="20" ry="8"/><ellipse cx="24" cy="24" rx="20" ry="8" transform="rotate(60 24 24)"/><ellipse cx="24" cy="24" rx="20" ry="8" transform="rotate(120 24 24)"/>
           <path d="M24 24h.01" stroke-width="5"/>
         </svg>
         <h3 data-i18n="trust.4.title"></h3>
-        <p data-i18n="trust.4.text"></p>
+        <p data-i18n="trust.4.short"></p>
       </li>
     </ul>
   </section>
 
-  <section class="journey" aria-labelledby="journey-title">
-    <h2 id="journey-title" class="sr-only" data-i18n="journey.title"></h2>
+  <details class="how" id="how">
+    <summary>
+      <svg class="how-play" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="14" cy="14" r="12"/><path d="M11 9l8 5-8 5Z" fill="currentColor" stroke="none"/></svg>
+      <span><span class="how-title" data-i18n="how.title"></span><small data-i18n="how.sub"></small></span>
+      <svg class="how-chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <div class="how-body">
     <div class="flow">
       <svg viewBox="0 -16 480 304" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <!-- guide lines: ciphertext via the server, link directly to the recipient -->
@@ -288,7 +299,18 @@
         </g>
       </svg>
     </div>
-  </section>
+    <div class="how-buttons">
+      <button type="button" class="btn btn-small" id="how-pause" data-i18n="how.pause"></button>
+      <button type="button" class="btn btn-small" id="how-replay" data-i18n="how.replay"></button>
+    </div>
+    <ol class="how-steps">
+      <li><b data-i18n="how.1"></b> <span data-i18n="how.1.text"></span></li>
+      <li><b data-i18n="how.2"></b> <span data-i18n="how.2.text"></span></li>
+      <li><b data-i18n="how.3"></b> <span data-i18n="how.3.text"></span></li>
+      <li><b data-i18n="how.4"></b> <span data-i18n="how.4.text"></span></li>
+    </ol>
+    </div>
+  </details>
 
   <section class="more" aria-labelledby="more-title">
     <h2 id="more-title" data-i18n="more.title"></h2>
@@ -515,6 +537,6 @@
 
 </div>
 <script src="config.js?v=3"></script>
-<script type="module" src="js/app.js?v=32"></script>
+<script type="module" src="js/app.js?v=34"></script>
 </body>
 </html>

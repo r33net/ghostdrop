@@ -105,19 +105,26 @@ switch ($action) {
         gd_pow_verify($data);
         $id = gd_new_id();
         $expires = time() + $ttl;
-        if (!gd_put('secrets', $id, ['exp' => $expires, 'blob' => $blob])) {
-            gd_fail(500, 'storage');
-        }
-        if ($receiptHash !== null) {
-            // The receipt outlives the secret so the sender can still look it up.
-            gd_put('receipts', $id, [
+        gd_locked($id, function () use ($id, $expires, $blob, $receiptHash, $config) {
+            // With a receipt both records appear, or neither: the receipt first,
+            // so the secret is never readable without it.
+            if ($receiptHash !== null && gd_put('receipts', $id, [
+                // The receipt outlives the secret so the sender can still look it up.
                 'exp' => $expires + 86400 * (int) $config['receipt_days'],
                 'th' => $receiptHash,
                 'secret_exp' => $expires,
                 'read' => null,
                 'revoked' => null,
-            ]);
-        }
+            ]) !== 'ok') {
+                gd_fail(500, 'storage');
+            }
+            if (gd_put('secrets', $id, ['exp' => $expires, 'blob' => $blob]) !== 'ok') {
+                if ($receiptHash !== null) {
+                    gd_delete('receipts', $id);
+                }
+                gd_fail(500, 'storage');
+            }
+        });
         gd_send(201, ['id' => $id, 'expires' => $expires]);
 
     case 'secret.status':
@@ -125,20 +132,39 @@ switch ($action) {
 
     case 'secret.take':
         $id = gd_id($data);
-        $record = gd_take('secrets', $id);
-        if ($record === null) {
-            gd_fail(404, 'gone');
-        }
-        $receipt = gd_peek('receipts', $id);
-        if ($receipt !== null && $receipt['read'] === null) {
-            gd_replace('receipts', $id, ['read' => time()] + $receipt);
-        }
-        gd_send(200, ['blob' => $record['blob']]);
+        // Under the lock the receipt and the secret change together: the
+        // receipt says "read" exactly when the secret has left the server.
+        $blob = gd_locked($id, function () use ($id) {
+            $record = gd_peek('secrets', $id);
+            if ($record === null) {
+                gd_fail(404, 'gone');
+            }
+            $receipt = gd_peek('receipts', $id);
+            $marked = false;
+            if ($receipt !== null && $receipt['read'] === null) {
+                if (!gd_replace('receipts', $id, ['read' => time()] + $receipt)) {
+                    gd_fail(500, 'storage');
+                }
+                $marked = true;
+            }
+            gd_test_point('take.marked');
+            if (!gd_delete('secrets', $id)) {
+                // The secret stays readable, so the receipt must not say "read".
+                if ($marked) {
+                    gd_replace('receipts', $id, $receipt);
+                }
+                gd_fail(500, 'storage');
+            }
+            return $record['blob'];
+        });
+        gd_send(200, ['blob' => $blob]);
 
     case 'secret.receipt':
         $id = gd_id($data);
         $token = gd_b64u_decode(gd_string($data, 'token'));
-        $receipt = gd_peek('receipts', $id);
+        [$receipt, $waiting, $present] = gd_locked($id, fn () => [
+            gd_peek('receipts', $id), gd_peek('secrets', $id) !== null, file_exists(gd_path('secrets', $id)),
+        ]);
         if ($receipt === null) {
             gd_send(200, ['status' => 'gone']);
         }
@@ -151,8 +177,13 @@ switch ($action) {
         if ($receipt['read'] !== null) {
             gd_send(200, ['status' => 'read', 'read_at' => $receipt['read']]);
         }
-        if (gd_peek('secrets', $id) !== null) {
+        if ($waiting) {
             gd_send(200, ['status' => 'waiting', 'expires' => $receipt['secret_exp']]);
+        }
+        if (!$present && $receipt['secret_exp'] >= time()) {
+            // Gone before its time without a recorded fetch or revoke: lost on
+            // the server. Not a final answer; the sender should ask again.
+            gd_send(200, ['status' => 'unknown']);
         }
         gd_send(200, ['status' => 'expired', 'expired_at' => $receipt['secret_exp']]);
 
@@ -160,27 +191,36 @@ switch ($action) {
         // The sender deletes an unread secret. The receipt token is the proof.
         $id = gd_id($data);
         $token = gd_b64u_decode(gd_string($data, 'token'));
-        $receipt = gd_peek('receipts', $id);
-        if ($receipt === null) {
-            gd_fail(404, 'gone');
-        }
-        if ($token === null || !hash_equals($receipt['th'], gd_b64u(hash('sha256', $token, true)))) {
-            gd_fail(403, 'token');
-        }
-        if (($receipt['revoked'] ?? null) !== null) {
-            gd_send(200, ['status' => 'revoked', 'revoked_at' => $receipt['revoked']]);
-        }
-        // gd_take is atomic: of a fetch and a revoke at the same moment one wins.
-        if (gd_take('secrets', $id) === null) {
-            $receipt = gd_peek('receipts', $id) ?? $receipt;
-            if ($receipt['read'] !== null) {
-                gd_send(200, ['status' => 'read', 'read_at' => $receipt['read']]);
+        $reply = gd_locked($id, function () use ($id, $token) {
+            $receipt = gd_peek('receipts', $id);
+            if ($receipt === null) {
+                gd_fail(404, 'gone');
             }
-            gd_send(200, ['status' => 'expired', 'expired_at' => $receipt['secret_exp']]);
-        }
-        $now = time();
-        gd_replace('receipts', $id, ['revoked' => $now] + $receipt);
-        gd_send(200, ['status' => 'revoked', 'revoked_at' => $now]);
+            if ($token === null || !hash_equals($receipt['th'], gd_b64u(hash('sha256', $token, true)))) {
+                gd_fail(403, 'token');
+            }
+            if (($receipt['revoked'] ?? null) !== null) {
+                return ['status' => 'revoked', 'revoked_at' => $receipt['revoked']];
+            }
+            if ($receipt['read'] !== null) {
+                return ['status' => 'read', 'read_at' => $receipt['read']];
+            }
+            if (gd_peek('secrets', $id) === null) {
+                return !file_exists(gd_path('secrets', $id)) && $receipt['secret_exp'] >= time()
+                    ? ['status' => 'unknown']
+                    : ['status' => 'expired', 'expired_at' => $receipt['secret_exp']];
+            }
+            $now = time();
+            if (!gd_replace('receipts', $id, ['revoked' => $now] + $receipt)) {
+                gd_fail(500, 'storage');
+            }
+            if (!gd_delete('secrets', $id)) {
+                gd_replace('receipts', $id, $receipt);
+                gd_fail(500, 'storage');
+            }
+            return ['status' => 'revoked', 'revoked_at' => $now];
+        });
+        gd_send(200, $reply);
 
     case 'request.create':
         $publicKey = gd_string($data, 'public_key');
@@ -195,7 +235,7 @@ switch ($action) {
         gd_pow_verify($data);
         $id = gd_new_id();
         $expires = time() + $ttl;
-        if (!gd_put('requests', $id, ['exp' => $expires, 'pk' => $publicKey, 'th' => $tokenHash])) {
+        if (gd_locked($id, fn () => gd_put('requests', $id, ['exp' => $expires, 'pk' => $publicKey, 'th' => $tokenHash])) !== 'ok') {
             gd_fail(500, 'storage');
         }
         gd_send(201, ['id' => $id, 'expires' => $expires]);
@@ -216,38 +256,59 @@ switch ($action) {
     case 'request.answer':
         $id = gd_id($data);
         $blob = gd_blob($data, GD_ANSWER_BLOB_MIN, $config['max_answer_blob']);
-        $request = gd_peek('requests', $id);
-        if ($request === null) {
+        if (gd_peek('requests', $id) === null) {
             gd_fail(404, 'gone');
         }
         gd_pow_verify($data);
-        if (!gd_put('answers', $id, ['exp' => $request['exp'], 'blob' => $blob])) {
-            gd_fail(409, 'answered');
-        }
-        gd_send(201, ['ok' => true]);
+        gd_test_point('answer.checked');
+        // Check again under the lock: a cancel or collect in between wins.
+        $result = gd_locked($id, function () use ($id, $blob) {
+            $request = gd_peek('requests', $id);
+            if ($request === null) {
+                return 'gone';
+            }
+            return gd_put('answers', $id, ['exp' => $request['exp'], 'blob' => $blob]);
+        });
+        match ($result) {
+            'ok' => gd_send(201, ['ok' => true]),
+            'gone' => gd_fail(404, 'gone'),
+            'exists' => gd_fail(409, 'answered'),
+            default => gd_fail(500, 'storage'),
+        };
 
     case 'request.collect':
     case 'request.cancel':
         $id = gd_id($data);
         $token = gd_b64u_decode(gd_string($data, 'token'));
-        $request = gd_peek('requests', $id);
-        if ($request === null) {
-            gd_fail(404, 'gone');
-        }
-        if ($token === null || !hash_equals($request['th'], gd_b64u(hash('sha256', $token, true)))) {
-            gd_fail(403, 'token');
-        }
-        if ($action === 'request.cancel') {
+        $reply = gd_locked($id, function () use ($id, $token, $action) {
+            $request = gd_peek('requests', $id);
+            if ($request === null) {
+                gd_fail(404, 'gone');
+            }
+            if ($token === null || !hash_equals($request['th'], gd_b64u(hash('sha256', $token, true)))) {
+                gd_fail(403, 'token');
+            }
+            if ($action === 'request.cancel') {
+                // The request first: once it is gone no answer can arrive. A
+                // leftover answer can no longer be collected; cleanup removes it.
+                if (!gd_delete('requests', $id)) {
+                    gd_fail(500, 'storage');
+                }
+                gd_delete('answers', $id);
+                return ['ok' => true];
+            }
+            $answer = gd_peek('answers', $id);
+            if ($answer === null) {
+                return ['status' => 'pending', 'expires' => $request['exp']];
+            }
+            gd_test_point('collect.read');
+            if (!gd_delete('requests', $id)) {
+                gd_fail(500, 'storage');
+            }
             gd_delete('answers', $id);
-            gd_delete('requests', $id);
-            gd_send(200, ['ok' => true]);
-        }
-        $answer = gd_take('answers', $id);
-        if ($answer === null) {
-            gd_send(200, ['status' => 'pending', 'expires' => $request['exp']]);
-        }
-        gd_delete('requests', $id);
-        gd_send(200, ['status' => 'answered', 'blob' => $answer['blob']]);
+            return ['status' => 'answered', 'blob' => $answer['blob']];
+        });
+        gd_send(200, $reply);
 
     case 'chat.open':
         $publicKey = gd_b64u_field($data, 'public_key', GD_PUBLIC_KEY_BYTES);
@@ -273,7 +334,7 @@ switch ($action) {
             'bytes' => 0,
             'rate' => ['a' => [0, 0], 'b' => [0, 0]],
         ];
-        if (!gd_put('chats', $id, $chat)) {
+        if (gd_locked($id, fn () => gd_put('chats', $id, $chat)) !== 'ok') {
             gd_fail(500, 'storage');
         }
         gd_send(201, ['id' => $id, 'join_until' => $now + GD_CHAT_JOIN]);

@@ -174,16 +174,55 @@ function ttl(data, config) {
   return data.ttl;
 }
 
+/**
+ * Reads the JSON body with a limit in bytes, like the PHP backend: a larger
+ * body is refused while streaming, before it is held in memory, with or
+ * without a Content-Length. Decoding comes after the size check.
+ */
 async function body(request, config) {
-  const text = await request.text();
-  let data = null;
-  if (text.length <= Math.max(config.maxSecretBlob, config.maxAnswerBlob, CHAT_BLOB_MAX) + BODY_EXTRA) {
-    try {
-      data = JSON.parse(text);
-    } catch { /* handled below */ }
+  const limit = Math.max(config.maxSecretBlob, config.maxAnswerBlob, CHAT_BLOB_MAX) + BODY_EXTRA;
+  const declared = Number(request.headers.get('Content-Length'));
+  if (declared > limit) throw new Fail(400, 'bad-json');
+  const chunks = [];
+  let size = 0;
+  if (request.body) {
+    const reader = request.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel().catch(() => {});
+        throw new Fail(400, 'bad-json');
+      }
+      chunks.push(value);
+    }
   }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let data = null;
+  try {
+    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch { /* handled below */ }
   if (data === null || typeof data !== 'object') throw new Fail(400, 'bad-json');
   return data;
+}
+
+/**
+ * Status of a receipt row joined with its secret (column secret: the secret's
+ * exp, or null if there is no row). A secret that is missing before its time
+ * without a recorded fetch or revoke is "unknown": not a final answer.
+ */
+function receiptStatus(row, time) {
+  if (row.revoked_at !== null) return { status: 'revoked', revoked_at: row.revoked_at };
+  if (row.read_at !== null) return { status: 'read', read_at: row.read_at };
+  if (row.secret !== null && row.secret >= time) return { status: 'waiting', expires: row.secret_exp };
+  if (row.secret === null && row.secret_exp >= time) return { status: 'unknown' };
+  return { status: 'expired', expired_at: row.secret_exp };
 }
 
 // -------------------------------------------------------- abuse protection
@@ -348,43 +387,50 @@ async function handle(action, data, db, config) {
       const secret = id(data);
       // One statement reads and deletes, so of several simultaneous requests
       // exactly one gets the secret.
-      const row = await db.prepare('DELETE FROM secrets WHERE id = ?1 AND exp >= ?2 RETURNING blob').bind(secret, time).first();
-      if (row === null) throw new Fail(404, 'gone');
-      await db.prepare('UPDATE receipts SET read_at = ?2 WHERE id = ?1 AND read_at IS NULL').bind(secret, time).run();
+      // The receipt is marked in the same transaction (db.batch), so it says
+      // "read" exactly when the secret has left the database.
+      const [, taken] = await db.batch([
+        db.prepare(`UPDATE receipts SET read_at = ?2 WHERE id = ?1 AND read_at IS NULL
+          AND EXISTS (SELECT 1 FROM secrets WHERE id = ?1 AND exp >= ?2)`).bind(secret, time),
+        db.prepare('DELETE FROM secrets WHERE id = ?1 AND exp >= ?2 RETURNING blob').bind(secret, time),
+      ]);
+      const row = taken.results[0];
+      if (!row) throw new Fail(404, 'gone');
       return [200, { blob: row.blob }];
     }
 
     case 'secret.receipt': {
       const secret = id(data);
       const token = string(data, 'token');
-      const receipt = await db.prepare('SELECT th, secret_exp, read_at, revoked_at FROM receipts WHERE id = ?1 AND exp >= ?2').bind(secret, time).first();
+      // One query, so the receipt and the secret are read in the same state.
+      const receipt = await db.prepare(`SELECT r.th, r.secret_exp, r.read_at, r.revoked_at, s.exp AS secret
+        FROM receipts r LEFT JOIN secrets s ON s.id = r.id WHERE r.id = ?1 AND r.exp >= ?2`).bind(secret, time).first();
       if (receipt === null) return [200, { status: 'gone' }];
       if (!(await tokenMatches(token, receipt.th))) throw new Fail(403, 'token');
-      if (receipt.revoked_at !== null) return [200, { status: 'revoked', revoked_at: receipt.revoked_at }];
-      if (receipt.read_at !== null) return [200, { status: 'read', read_at: receipt.read_at }];
-      const waiting = await db.prepare('SELECT 1 AS found FROM secrets WHERE id = ?1 AND exp >= ?2').bind(secret, time).first();
-      if (waiting !== null) return [200, { status: 'waiting', expires: receipt.secret_exp }];
-      return [200, { status: 'expired', expired_at: receipt.secret_exp }];
+      return [200, receiptStatus(receipt, time)];
     }
 
     case 'secret.revoke': {
       // The sender deletes an unread secret. The receipt token is the proof.
       const secret = id(data);
       const token = string(data, 'token');
-      const select = 'SELECT th, secret_exp, read_at, revoked_at FROM receipts WHERE id = ?1 AND exp >= ?2';
-      let receipt = await db.prepare(select).bind(secret, time).first();
+      const select = `SELECT r.th, r.secret_exp, r.read_at, r.revoked_at, s.exp AS secret
+        FROM receipts r LEFT JOIN secrets s ON s.id = r.id WHERE r.id = ?1 AND r.exp >= ?2`;
+      const receipt = await db.prepare(select).bind(secret, time).first();
       if (receipt === null) throw new Fail(404, 'gone');
       if (!(await tokenMatches(token, receipt.th))) throw new Fail(403, 'token');
-      if (receipt.revoked_at !== null) return [200, { status: 'revoked', revoked_at: receipt.revoked_at }];
-      // One statement deletes: of a fetch and a revoke at the same moment one wins.
-      const row = await db.prepare('DELETE FROM secrets WHERE id = ?1 AND exp >= ?2 RETURNING id').bind(secret, time).first();
-      if (row === null) {
-        receipt = (await db.prepare(select).bind(secret, time).first()) ?? receipt;
-        if (receipt.read_at !== null) return [200, { status: 'read', read_at: receipt.read_at }];
-        return [200, { status: 'expired', expired_at: receipt.secret_exp }];
-      }
-      await db.prepare('UPDATE receipts SET revoked_at = ?2 WHERE id = ?1').bind(secret, time).run();
-      return [200, { status: 'revoked', revoked_at: time }];
+      if (receipt.revoked_at !== null || receipt.read_at !== null) return [200, receiptStatus(receipt, time)];
+      // One transaction: the receipt is marked only while the secret is
+      // there and unread, and the secret goes only if this call marked it.
+      // Of a fetch and a revoke at the same moment exactly one wins.
+      await db.batch([
+        db.prepare(`UPDATE receipts SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL AND read_at IS NULL
+          AND EXISTS (SELECT 1 FROM secrets WHERE id = ?1 AND exp >= ?2)`).bind(secret, time),
+        db.prepare(`DELETE FROM secrets WHERE id = ?1
+          AND (SELECT revoked_at FROM receipts WHERE id = ?1) IS NOT NULL`).bind(secret),
+      ]);
+      const after = await db.prepare(select).bind(secret, time).first();
+      return [200, receiptStatus(after ?? receipt, time)];
     }
 
     case 'request.create': {
@@ -415,8 +461,14 @@ async function handle(action, data, db, config) {
       const row = await db.prepare('SELECT exp FROM requests WHERE id = ?1 AND exp >= ?2').bind(request, time).first();
       if (row === null) throw new Fail(404, 'gone');
       await powVerify(db, config, data);
-      const stored = await db.prepare('INSERT OR IGNORE INTO answers (id, exp, blob) VALUES (?1, ?2, ?3)').bind(request, row.exp, value).run();
-      if (stored.meta.changes === 0) throw new Fail(409, 'answered');
+      // Insert only from a request that is still there: a cancel or collect
+      // since the check above leaves nothing to answer.
+      const stored = await db.prepare(`INSERT INTO answers (id, exp, blob)
+        SELECT id, exp, ?3 FROM requests WHERE id = ?1 AND exp >= ?2 ON CONFLICT DO NOTHING`).bind(request, time, value).run();
+      if (stored.meta.changes === 0) {
+        const still = await db.prepare('SELECT 1 AS found FROM requests WHERE id = ?1 AND exp >= ?2').bind(request, time).first();
+        throw still ? new Fail(409, 'answered') : new Fail(404, 'gone');
+      }
       return [201, { ok: true }];
     }
 
@@ -429,14 +481,20 @@ async function handle(action, data, db, config) {
       if (!(await tokenMatches(token, row.th))) throw new Fail(403, 'token');
       if (action === 'request.cancel') {
         await db.batch([
-          db.prepare('DELETE FROM answers WHERE id = ?1').bind(request),
           db.prepare('DELETE FROM requests WHERE id = ?1').bind(request),
+          db.prepare('DELETE FROM answers WHERE id = ?1').bind(request),
         ]);
         return [200, { ok: true }];
       }
-      const answer = await db.prepare('DELETE FROM answers WHERE id = ?1 AND exp >= ?2 RETURNING blob').bind(request, time).first();
-      if (answer === null) return [200, { status: 'pending', expires: row.exp }];
-      await db.prepare('DELETE FROM requests WHERE id = ?1').bind(request).run();
+      // One transaction: the request goes only together with its answer, and
+      // without the request no second answer can be inserted.
+      const [, taken] = await db.batch([
+        db.prepare(`DELETE FROM requests WHERE id = ?1
+          AND EXISTS (SELECT 1 FROM answers WHERE id = ?1 AND exp >= ?2)`).bind(request, time),
+        db.prepare('DELETE FROM answers WHERE id = ?1 AND exp >= ?2 RETURNING blob').bind(request, time),
+      ]);
+      const answer = taken.results[0];
+      if (!answer) return [200, { status: 'pending', expires: row.exp }];
       return [200, { status: 'answered', blob: answer.blob }];
     }
 
@@ -522,19 +580,23 @@ async function handle(action, data, db, config) {
       const count = row[`win_${side}`] === minute ? row[`cnt_${side}`] + 1 : 1;
       if (count > CHAT_RATE) throw new Fail(429, 'slow-down', { 'Retry-After': String(60 - (time % 60)) });
       if (row.bytes + value.length > CHAT_BYTES) throw new Fail(409, 'chat-full');
-      // The counter only moves on if seq is the next number; a repeat or a
-      // gap changes no row and the message is not stored.
-      const [moved] = await db.batch([
+      // Both statements test the same state in one transaction: the message
+      // is stored exactly when the counter moves from seq - 1 to seq. A
+      // parallel repeat finds the counter at seq and stores nothing, even if
+      // the other side has acknowledged and deleted the message meanwhile.
+      const [stored] = await db.batch([
+        db.prepare(`INSERT INTO chat_messages (chat, sender, seq, blob)
+          SELECT ?1, ?2, ?3, ?4 WHERE (SELECT sent_${side} FROM chats WHERE id = ?1) = ?3 - 1
+          ON CONFLICT DO NOTHING`).bind(row.id, side, seq, value),
         db.prepare(`UPDATE chats SET sent_${side} = ?2, seen_${side} = ?3, last = ?3, bytes = bytes + ?4,
           win_${side} = ?5, cnt_${side} = ?6 WHERE id = ?1 AND sent_${side} = ?2 - 1`)
           .bind(row.id, seq, time, value.length, minute, count),
-        db.prepare(`INSERT INTO chat_messages (chat, sender, seq, blob)
-          SELECT ?1, ?2, ?3, ?4 WHERE (SELECT sent_${side} FROM chats WHERE id = ?1) = ?3
-          ON CONFLICT DO NOTHING`).bind(row.id, side, seq, value),
       ]);
-      if (moved.meta.changes === 0) {
-        // The same message again, after a lost reply: it is stored already.
-        if (row[`sent_${side}`] === seq) return [200, { ok: true }];
+      if (stored.meta.changes === 0) {
+        // Read the counter as it is now, not as it was before the batch.
+        const now = await db.prepare(`SELECT sent_${side} AS sent FROM chats WHERE id = ?1`).bind(row.id).first();
+        // The same message again, after a lost reply or in parallel: it is stored already.
+        if (now && now.sent === seq) return [200, { ok: true }];
         throw new Fail(409, 'seq');
       }
       return [201, { ok: true }];

@@ -3,6 +3,7 @@
 //             storage; without it nobody can open the answer.
 //   sent      secrets sent from here, with the token for the read receipt and
 //             an optional note. Neither the secret nor its key is stored.
+// add() throws when the browser does not keep an entry.
 
 const PREFIX = 'ghostdrop-';
 
@@ -16,26 +17,57 @@ export function available() {
   }
 }
 
+/**
+ * One localStorage key per entry ("ghostdrop-requests:<id>"). Two tabs adding
+ * at the same time therefore never overwrite each other's list. Lists written
+ * by older versions under "ghostdrop-requests" are still read and cleaned up.
+ * add() throws when the browser does not keep the entry (storage full or
+ * blocked), so the caller can react instead of showing a link without its key.
+ */
 function makeStore(name) {
-  const key = PREFIX + name;
-  const all = () => {
+  const legacy = PREFIX + name;
+  const prefix = `${PREFIX}${name}:`;
+  const read = (key) => {
     try {
-      const list = JSON.parse(localStorage.getItem(key) || '[]');
-      return Array.isArray(list) ? list : [];
+      return JSON.parse(localStorage.getItem(key));
+    } catch {
+      return null;
+    }
+  };
+  const all = () => {
+    const found = new Map();
+    try {
+      const old = read(legacy);
+      if (Array.isArray(old)) for (const entry of old) if (entry && entry.id) found.set(entry.id, entry);
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(prefix)) continue;
+        const entry = read(key);
+        if (entry && entry.id) found.set(entry.id, entry);
+      }
     } catch {
       return [];
     }
+    return [...found.values()].sort((a, b) => (b.created || 0) - (a.created || 0));
   };
-  const save = (list) => {
+  const add = (entry) => {
+    const key = prefix + entry.id;
+    const text = JSON.stringify(entry);
+    localStorage.setItem(key, text);
+    if (localStorage.getItem(key) !== text) throw new Error('storage');
+  };
+  const remove = (id) => {
     try {
-      localStorage.setItem(key, JSON.stringify(list));
-    } catch { /* storage blocked: the list lives for this page view only */ }
+      localStorage.removeItem(prefix + id);
+      const old = read(legacy);
+      if (Array.isArray(old) && old.some((entry) => entry && entry.id === id)) {
+        const rest = old.filter((entry) => entry && entry.id !== id);
+        if (rest.length) localStorage.setItem(legacy, JSON.stringify(rest));
+        else localStorage.removeItem(legacy);
+      }
+    } catch { /* storage blocked: nothing to remove */ }
   };
-  return {
-    all,
-    add: (entry) => save([entry, ...all()]),
-    remove: (id) => save(all().filter((entry) => entry.id !== id)),
-  };
+  return { all, add, remove };
 }
 
 export const requests = makeStore('requests');
