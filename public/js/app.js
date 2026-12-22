@@ -30,6 +30,10 @@ const CHAT_POLL_MS = 1000;
 const CHAT_OFFLINE_LIMIT = 110; // seconds without the server before we give up; the server allows 120
 let chat = null;              // the running chat, see startChat() and onJoinChat()
 let chatEnded = null;         // reason key of the last ended chat, for a language switch
+// Counts link openings (hash changes). A check that comes back after the next
+// link was opened is stale and must not touch the page any more.
+let navigation = 0;
+const stale = (nav) => nav !== navigation;
 // The page title without the "(2) " count of unread chat messages.
 const baseTitle = () => document.title.replace(/^\(\d+\) /, '');
 
@@ -359,7 +363,7 @@ async function refreshSent() {
       sentStatuses.set(entry.id, { status: e instanceof ApiError && e.status === 403 ? 'gone' : 'unknown' });
     }
   }));
-  renderSent();
+  renderSent();  planChecks();
 }
 
 async function onSend(event) {
@@ -536,7 +540,7 @@ async function refreshStatuses() {
       statuses.set(entry.id, 'unknown');
     }
   }));
-  renderList();
+  renderList();  planChecks();
 }
 
 async function openAnswer(entry, button) {
@@ -590,6 +594,7 @@ function validKey(key) {
 }
 
 async function startReveal(id, key) {
+  const nav = navigation;
   showView('reveal');
   if (!ID_RE.test(id || '') || !validKey(key || '')) {
     setState('reveal', 'badlink');
@@ -601,8 +606,10 @@ async function startReveal(id, key) {
     // Only asks whether the secret exists. Mail scanners and link previews
     // that load this page therefore do not use the link up.
     const { exists } = await api.secretStatus(id);
+    if (stale(nav)) return;
     setState('reveal', exists ? 'ready' : 'gone');
   } catch (e) {
+    if (stale(nav)) return;
     showError('reveal', describe(e), () => startReveal(id, key));
   }
 }
@@ -616,15 +623,21 @@ function showSecret(text) {
 async function onReveal() {
   const error = $('reveal-error');
   showMessage(error, '');
+  const current = reveal;
+  if (!current) return;
   try {
     await busy($('reveal-button'), 'reveal.busy', async () => {
-      reveal.blob = (await api.takeSecret(reveal.id)).blob;
+      current.blob = (await api.takeSecret(current.id)).blob;
     });
   } catch (e) {
+    if (reveal !== current) return;
     if (e instanceof ApiError && e.status === 404) setState('reveal', 'gone');
     else showMessage(error, describe(e));
     return;
   }
+  // Another link was opened meanwhile: this secret is used up, but it
+  // belongs to the link the person left. Show nothing on the new page.
+  if (reveal !== current) return;
   // The key is in memory now; take it out of the address bar and history.
   history.replaceState(null, '', location.pathname + location.search);
   try {
@@ -669,6 +682,7 @@ async function onRevealPassword(event) {
 // --------------------------------------------------- sender answering a request
 
 async function startAnswer(id, fp) {
+  const nav = navigation;
   showView('answer');
   if (!ID_RE.test(id || '') || !ID_RE.test(fp || '')) {
     setState('answer', 'badlink');
@@ -677,6 +691,7 @@ async function startAnswer(id, fp) {
   setState('answer', 'checking');
   try {
     const info = await api.getRequest(id);
+    if (stale(nav)) return;
     if (!info.exists) {
       setState('answer', 'gone');
       return;
@@ -697,6 +712,7 @@ async function startAnswer(id, fp) {
     $('answer-fp').textContent = gd.formatFingerprint(fp);
     setState('answer', 'form');
   } catch (e) {
+    if (stale(nav)) return;
     showError('answer', describe(e), () => startAnswer(id, fp));
   }
 }
@@ -706,19 +722,24 @@ async function onAnswer(event) {
   const error = $('answer-error');
   showMessage(error, '');
   const text = $('answer-text').value;
+  // Target and text are fixed now; the page may move to another link while this runs.
+  const target = answer;
+  if (!target) return;
   try {
     await busy($('answer-submit'), 'answer.busy', async () => {
       if (text.trim() === '') throw new gd.CryptoError('empty');
-      const blob = await gd.sealAnswer(text, answer.publicKey, answer.fp);
-      await api.answerRequest(answer.id, blob);
+      const blob = await gd.sealAnswer(text, target.publicKey, target.fp);
+      await api.answerRequest(target.id, blob);
     });
   } catch (e) {
+    if (answer !== target) return;
     if (e instanceof ApiError && e.status === 409) setState('answer', 'answered');
     else if (e instanceof ApiError && e.status === 404) setState('answer', 'gone');
     else if (e instanceof gd.CryptoError && e.code === 'fingerprint') setState('answer', 'mismatch');
     else showMessage(error, describe(e));
     return;
   }
+  if (answer !== target) return;
   $('answer-text').value = '';
   answer = null;
   setState('answer', 'done');
@@ -780,6 +801,7 @@ function newChatState(role, id, keys) {
     timer: null,
     lastContact: Date.now(),
     sending: Promise.resolve(),
+    unsent: null,
     unread: 0,
     quietLeft: null,     // seconds until the server ends a quiet chat
     slowed: false,       // waiting out the limit of messages per minute
@@ -787,6 +809,7 @@ function newChatState(role, id, keys) {
 }
 
 async function startJoinChat(id, fp) {
+  const nav = navigation;
   showView('chat');
   if (chat) return;
   if (!ID_RE.test(id || '') || !ID_RE.test(fp || '')) {
@@ -796,6 +819,7 @@ async function startJoinChat(id, fp) {
   setState('chat', 'checking');
   try {
     const info = await api.getChat(id);
+    if (stale(nav)) return;
     if (!info.exists) {
       setState('chat', 'gone');
       return;
@@ -817,6 +841,7 @@ async function startJoinChat(id, fp) {
     $('chat-join').onclick = () => onJoinChat(id, fp, info);
     setState('chat', 'join');
   } catch (e) {
+    if (stale(nav)) return;
     showError('chat', describe(e), () => startJoinChat(id, fp));
   }
 }
@@ -966,34 +991,61 @@ function maybeOpenChat(current) {
   $('chat-text').focus();
 }
 
-/** Messages go out one after the other, so their numbers stay in order. */
-function sendChatMessage(current, type, text) {
+/**
+ * Messages go out one after the other, so their numbers stay in order. A
+ * message that could not be delivered keeps its number: the next send first
+ * repeats it with the same number and blob, and nothing new is encrypted
+ * until the server has it. Otherwise the server would wait for the missing
+ * number and refuse everything after it.
+ */
+function sendChatMessage(current, type, text, item = null) {
   const job = current.sending.then(async () => {
-    const { seq, blob } = await gd.sealChat(current.session, type, text);
-    // A lost reply is safe to repeat: the server knows the number already.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await api.sendChat(current.id, current.token, seq, blob);
-        return;
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 429 && chat === current) {
-          // Too many messages this minute: the server stored nothing, so the
-          // same number goes out again once the minute is over.
-          current.slowed = true;
-          showMessage($('chat-error'), t('chat.slowDown'));
-          await new Promise((resolve) => setTimeout(resolve, 1000 * Math.min(60, Math.max(2, e.retryAfter || 10))));
-          if (chat !== current) throw e;
-          current.slowed = false;
-          showMessage($('chat-error'), '');
-          continue;
-        }
-        if (!(e instanceof ApiError) || e.status !== 0 || attempt >= 4) throw e;
-        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
-      }
+    if (current.unsent) {
+      await deliverChat(current, current.unsent);
+      markSent(current.unsent.item);
+      current.unsent = null;
     }
+    const { seq, blob } = await gd.sealChat(current.session, type, text);
+    current.unsent = { seq, blob, item };
+    await deliverChat(current, current.unsent);
+    current.unsent = null;
   });
   current.sending = job.catch(() => {});
   return job;
+}
+
+function markSent(item) {
+  if (!item) return;
+  item.classList.remove('chat-pending', 'chat-failed');
+  const meta = item.querySelector('.chat-meta');
+  if (meta) meta.textContent = meta.textContent.replace(` · ${t('chat.failed')}`, '');
+}
+
+async function deliverChat(current, { seq, blob }) {
+  // A lost reply is safe to repeat: the server knows the number already.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await api.sendChat(current.id, current.token, seq, blob);
+      return;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 429 && chat === current) {
+        // Too many messages this minute: the server stored nothing, so the
+        // same number goes out again once the minute is over.
+        current.slowed = true;
+        showMessage($('chat-error'), t('chat.slowDown'));
+        await new Promise((resolve) => setTimeout(resolve, 1000 * Math.min(60, Math.max(2, e.retryAfter || 10))));
+        if (chat !== current) throw e;
+        current.slowed = false;
+        showMessage($('chat-error'), '');
+        continue;
+      }
+      // No connection or a server error: the message may or may not be
+      // stored, a repeat with the same number is safe either way.
+      const retry = e instanceof ApiError && (e.status === 0 || e.status >= 500);
+      if (!retry || attempt >= 4) throw e;
+      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+  }
 }
 
 // Links in messages are marked but not clickable: in a tool for secrets a
@@ -1054,10 +1106,15 @@ async function onChatSend(event) {
   const item = addChatMessage('me', text);
   item.classList.add('chat-pending');
   try {
-    await sendChatMessage(current, gd.CHAT_TEXT, text);
+    await sendChatMessage(current, gd.CHAT_TEXT, text, item);
     item.classList.remove('chat-pending');
   } catch (e) {
     if (chat !== current) return;
+    if (e instanceof ApiError && e.code === 'seq') {
+      // Server and page disagree about the numbering: no way to continue safely.
+      endChat('broken', true);
+      return;
+    }
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
       endChat('peer', false);
       return;
@@ -1066,9 +1123,13 @@ async function onChatSend(event) {
       endChat('full', true);
       return;
     }
-    item.classList.add('chat-failed');
-    item.querySelector('.chat-meta').append(` · ${t('chat.failed')}`);
-    showMessage(error, describe(e));
+    for (const failed of [item, current.unsent && current.unsent.item]) {
+      if (!failed || failed.classList.contains('chat-failed')) continue;
+      failed.classList.remove('chat-pending');
+      failed.classList.add('chat-failed');
+      failed.querySelector('.chat-meta').append(` · ${t('chat.failed')}`);
+    }
+    showMessage(error, `${describe(e)} ${t('chat.retryNext')}`);
   }
 }
 
@@ -1121,6 +1182,13 @@ function endChat(reason, tellServer) {
 
 function route() {
   const [kind, first, second] = location.hash.slice(1).split('/');
+  navigation += 1;
+  // A new link starts clean: no target, no typed text, no old messages.
+  reveal = null;
+  answer = null;
+  for (const field of ['answer-text', 'reveal-password']) $(field).value = '';
+  for (const message of ['answer-error', 'reveal-error', 'reveal-password-error']) showMessage($(message), '');
+  renderCount($('answer-text'), $('answer-count'));
   if (kind === 's') {
     startReveal(first, second);
   } else if (kind === 'r') {
@@ -1278,13 +1346,46 @@ function init() {
     renderCount($('answer-text'), $('answer-count'));
   }).catch(() => {});
 
-  // Once a minute: answers to open requests (for the count on the status
-  // tab), and read receipts while the status tab is open.
-  setInterval(() => {
+  planChecks();
+}
+
+/**
+ * Once a minute: answers to open requests (for the count on the status tab),
+ * and read receipts while the status tab is open. After a failed check
+ * (status unknown, also from a check started by hand or by a tab switch) the
+ * next one comes sooner: 10, 20, 40 seconds, then once a minute again.
+ */
+let checkTimer = null;
+let checkFailures = 0;
+let checking = false;
+
+const anyUnknown = () => [...statuses.values()].includes('unknown')
+  || [...sentStatuses.values()].some((info) => info.status === 'unknown');
+
+/** fromTimer: only the timer's own failures make the wait longer. */
+function planChecks(fromTimer = false) {
+  if (checking) return;
+  if (!anyUnknown()) checkFailures = 0;
+  else checkFailures = fromTimer ? checkFailures + 1 : Math.max(checkFailures, 1);
+  const delay = checkFailures === 0 ? 60000 : Math.min(60000, 10000 * 2 ** (checkFailures - 1));
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(runChecks, delay);
+}
+
+async function runChecks() {
+  checking = true;
+  try {
     if (document.hidden || $('view-home').hidden) return;
-    if ([...statuses.values()].includes('pending')) refreshStatuses();
-    if (activeTab === 'status' && [...sentStatuses.values()].some((info) => info.status === 'waiting')) refreshSent();
-  }, 60000);
+    const open = (state) => state === 'pending' || state === 'unknown';
+    const jobs = [];
+    if ([...statuses.values()].some(open)) jobs.push(refreshStatuses());
+    const unread = [...sentStatuses.values()].some((info) => info.status === 'waiting' || info.status === 'unknown');
+    if (unread && (activeTab === 'status' || anyUnknown())) jobs.push(refreshSent());
+    await Promise.all(jobs);
+  } finally {
+    checking = false;
+    planChecks(true);
+  }
 }
 
 init();
