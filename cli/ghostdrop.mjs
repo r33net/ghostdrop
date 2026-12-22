@@ -28,7 +28,7 @@ Usage
   ghostdrop collect  [id]               fetch the answers to your requests
   ghostdrop status                      read receipts of the secrets you sent
   ghostdrop revoke   <id>               delete a secret you sent before it is opened
-  ghostdrop forget   <id>               drop a stored request or sent entry
+  ghostdrop forget   <id> [--local]     withdraw a request and drop it (--local: drop it here only)
 
 The secret comes from stdin, from --file or from a hidden prompt:
   echo -n "hunter2" | ghostdrop send
@@ -44,22 +44,35 @@ Options
   --notify           send/request: post the link to the webhook in
                      $GHOSTDROP_WEBHOOK (Slack, Mattermost). The
                      password is never posted.
+  --local            forget: drop the entry here without asking the server
   --json             machine-readable output
   -h, --help         this text
   --version          version number
 
 Environment
   GHOSTDROP_SERVER    default instance
-  GHOSTDROP_PASSWORD  password for send (own password) and open
+  GHOSTDROP_PASSWORD  password for send (own password) and open. Without a
+                      terminal, open keeps a password-protected secret
+                      encrypted until it runs again with the password.
   GHOSTDROP_WEBHOOK   webhook address for --notify
   GHOSTDROP_STATE     state file (default: ~/.config/ghostdrop/state.json)
 `;
 
-class Fail extends Error {}
+class Fail extends Error {
+  /** status: HTTP status (0 = no connection), code: the server's error code, if any. */
+  constructor(message, { status, code } = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Only a 404 with the error "gone" says for certain that the server holds nothing any more. */
+const isGone = (error) => error instanceof Fail && error.status === 404 && error.code === 'gone';
 
 // ------------------------------------------------------------- arguments
 
-const FLAGS = new Set(['no-password', 'ask-password', 'notify', 'json', 'help', 'version']);
+const FLAGS = new Set(['no-password', 'ask-password', 'notify', 'json', 'help', 'version', 'local']);
 const VALUES = new Set(['server', 'ttl', 'file', 'note']);
 
 function parseArgs(argv) {
@@ -145,9 +158,9 @@ function statePath() {
 
 function loadState() {
   const path = statePath();
-  if (!existsSync(path)) return { requests: [], sent: [] };
+  if (!existsSync(path)) return { requests: [], sent: [], pending: [] };
   const state = JSON.parse(readFileSync(path, 'utf8'));
-  return { requests: state.requests || [], sent: state.sent || [] };
+  return { requests: state.requests || [], sent: state.sent || [], pending: state.pending || [] };
 }
 
 /** The state holds private keys of open requests: readable by the owner only. */
@@ -248,6 +261,7 @@ function serverUrl(options) {
 const MESSAGES = {
   network: 'the server cannot be reached',
   gone: 'not found: already fetched, expired or withdrawn',
+  'bad-response': 'the server sent an answer that cannot be read',
   'rate-limit': 'too many requests from this address, try again later',
   'bad-blob': 'too large for this server',
   'bad-ttl': 'this server does not offer that validity, see --ttl',
@@ -267,15 +281,15 @@ async function call(server, action, { method = 'GET', params = {}, body } = {}) 
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Fail(MESSAGES.network);
+    throw new Fail(MESSAGES.network, { status: 0, code: 'network' });
   }
   let data = null;
   try {
     data = await response.json();
   } catch { /* handled below */ }
-  if (!response.ok || data === null) {
-    const code = (data && data.error) || `http-${response.status}`;
-    throw new Fail(MESSAGES[code] || `the server answered with "${code}"`);
+  if (!response.ok || data === null || typeof data !== 'object') {
+    const code = (data && data.error) || (response.ok ? 'bad-response' : `http-${response.status}`);
+    throw new Fail(MESSAGES[code] || `the server answered with "${code}"`, { status: response.status, code });
   }
   return data;
 }
@@ -386,10 +400,36 @@ async function openWithPassword(blob, key, password) {
   }
 }
 
+const ID_RE = /^[A-Za-z0-9_-]{22}$/;
+
+function validKey(key) {
+  try {
+    return gd.fromB64u(key).length === 32;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A password-protected secret that cannot be opened in this run (no terminal, no or a wrong
+ * GHOSTDROP_PASSWORD) stays encrypted in the state file, under its id. Useless without the key
+ * from the link and the password; the next "ghostdrop open <link>" uses it instead of the server.
+ */
+function keepForLater(id, server, blob) {
+  updateState((state) => {
+    const week = Math.floor(Date.now() / 1000) - 7 * 86400;
+    state.pending = (state.pending || []).filter((entry) => entry.id !== id && entry.kept > week);
+    state.pending.push({ id, server, blob, kept: Math.floor(Date.now() / 1000) });
+  });
+}
+
 async function open(options, [link]) {
   if (!link) throw new Fail('usage: ghostdrop open <link>');
   const { server, id, second: key } = parseLink(link, 's');
-  const { blob } = await call(server, 'secret.take', { method: 'POST', body: { id } });
+  // Check the link before the server hands anything over: a broken link must not use it up.
+  if (!ID_RE.test(id) || !validKey(key)) throw new Fail('this link is incomplete or damaged. Nothing was fetched.');
+  const saved = (loadState().pending || []).find((entry) => entry.id === id && entry.server === server);
+  const blob = saved ? saved.blob : (await call(server, 'secret.take', { method: 'POST', body: { id } })).blob;
   let text;
   if (!gd.secretNeedsPassword(blob)) text = await gd.openSecret(blob, key);
   else {
@@ -397,19 +437,26 @@ async function open(options, [link]) {
     let password = process.env.GHOSTDROP_PASSWORD;
     for (let attempt = 0; text === undefined; attempt++) {
       if (password === undefined) {
-        if (!process.stdin.isTTY) throw new Fail('this link needs a password: set GHOSTDROP_PASSWORD');
+        if (!process.stdin.isTTY) {
+          if (!saved) keepForLater(id, server, blob);
+          throw new Fail('this link needs a password. The encrypted secret is kept on this machine: run the same command again with GHOSTDROP_PASSWORD set.');
+        }
         password = await promptHidden('Password: ');
       }
       try {
         text = await openWithPassword(blob, key, password);
       } catch (error) {
         if (!(error instanceof gd.CryptoError) || error.code !== 'password') throw error;
-        if (!process.stdin.isTTY || attempt >= 4) throw new Fail('wrong password; the secret is gone from the server');
+        if (!process.stdin.isTTY || attempt >= 4) {
+          if (!saved) keepForLater(id, server, blob);
+          throw new Fail('wrong password. The encrypted secret is kept on this machine: run the same command again with the right GHOSTDROP_PASSWORD.');
+        }
         process.stderr.write('Wrong password, try again.\n');
         password = undefined;
       }
     }
   }
+  if (saved) updateState((state) => { state.pending = (state.pending || []).filter((entry) => entry.id !== id); });
   if (options.json) process.stdout.write(JSON.stringify({ secret: text }) + '\n');
   else process.stdout.write(text + (process.stdout.isTTY ? '\n' : ''));
 }
@@ -461,34 +508,62 @@ async function collect(options, [wanted]) {
   if (wanted && open.length === 0) throw new Fail(`no stored request with the id ${wanted}`);
   const results = [];
   const done = new Set();
+  let failed = false;
   for (const entry of open) {
     let result;
     try {
       result = await call(entry.server, 'request.collect', { method: 'POST', body: { id: entry.id, token: entry.token } });
     } catch (error) {
-      results.push({ id: entry.id, note: entry.note, status: 'gone', message: error.message });
-      done.add(entry.id);
+      if (isGone(error)) {
+        results.push({ id: entry.id, note: entry.note, status: 'gone', message: error.message });
+        done.add(entry.id);
+      } else {
+        // Network, rate limit, 5xx or an unreadable reply: the answer may still be there. Keep the key.
+        results.push({ id: entry.id, note: entry.note, status: 'error', message: `${error.message}; kept, try again later` });
+        failed = true;
+      }
       continue;
     }
     if (result.status !== 'answered') {
       results.push({ id: entry.id, note: entry.note, status: 'pending', expires: result.expires });
       continue;
     }
-    // The server deleted the answer when it handed it over: keep the entry if decrypting fails.
-    const secret = await gd.openAnswer(result.blob, entry.secretKey);
-    results.push({ id: entry.id, note: entry.note, status: 'answered', secret });
-    done.add(entry.id);
+    // The server deleted the answer when it handed it over. Every answer that opens is printed,
+    // whatever happens to the next one; one that does not open keeps its entry.
+    try {
+      const secret = await gd.openAnswer(result.blob, entry.secretKey);
+      results.push({ id: entry.id, note: entry.note, status: 'answered', secret });
+      done.add(entry.id);
+    } catch {
+      results.push({ id: entry.id, note: entry.note, status: 'error', message: 'the answer could not be decrypted; the server has deleted it' });
+      failed = true;
+    }
   }
   // Remove only what this run settled; requests added meanwhile by another run stay.
-  if (done.size) updateState((current) => { current.requests = current.requests.filter((other) => !done.has(other.id)); });
-  if (options.json) return void process.stdout.write(JSON.stringify(results) + '\n');
-  if (results.length === 0) return void process.stdout.write('No open requests.\n');
-  for (const item of results) {
-    const label = item.note ? `${item.id} (${item.note})` : item.id;
-    if (item.status === 'answered') process.stdout.write(`${label}: answered\n${item.secret}\n`);
-    else if (item.status === 'pending') process.stdout.write(`${label}: no answer yet, valid until ${date(item.expires)}\n`);
-    else process.stdout.write(`${label}: ${item.message}\n`);
+  // A failing state update must not hide answers that are already fetched: print first.
+  let stateError = null;
+  if (done.size) {
+    try {
+      updateState((current) => { current.requests = current.requests.filter((other) => !done.has(other.id)); });
+    } catch (error) {
+      stateError = error;
+    }
   }
+  if (options.json) process.stdout.write(JSON.stringify(results) + '\n');
+  else if (results.length === 0) process.stdout.write('No open requests.\n');
+  else {
+    for (const item of results) {
+      const label = item.note ? `${item.id} (${item.note})` : item.id;
+      if (item.status === 'answered') process.stdout.write(`${label}: answered\n${item.secret}\n`);
+      else if (item.status === 'pending') process.stdout.write(`${label}: no answer yet, valid until ${date(item.expires)}\n`);
+      else process.stdout.write(`${label}: ${item.message}\n`);
+    }
+  }
+  if (stateError) {
+    process.stderr.write(`ghostdrop: the state file could not be updated (${stateError.message}). The answers above are gone from the server; the next collect reports them as not found.\n`);
+    failed = true;
+  }
+  if (failed) process.exitCode = 1;
 }
 
 async function status(options) {
@@ -539,9 +614,16 @@ async function forget(options, [id]) {
   if (!id) throw new Fail('usage: ghostdrop forget <id>');
   const state = loadState();
   const request = state.requests.find((entry) => entry.id === id);
-  if (request) {
-    // Withdraw it on the server too, so the link stops working.
-    await call(request.server, 'request.cancel', { method: 'POST', body: { id, token: request.token } }).catch(() => {});
+  if (request && !options.local) {
+    // Withdraw it on the server first. Only a confirmed withdrawal (or a confirmed "gone")
+    // removes the entry: otherwise the link may still work and the key is needed to retry.
+    try {
+      await call(request.server, 'request.cancel', { method: 'POST', body: { id, token: request.token } });
+    } catch (error) {
+      if (!isGone(error)) {
+        throw new Fail(`the server did not confirm the withdrawal (${error.message}). The request is kept: try again, or use --local to forget it here only while the link may still work.`);
+      }
+    }
   }
   const removed = updateState((current) => {
     const before = current.requests.length + current.sent.length;
@@ -550,7 +632,10 @@ async function forget(options, [id]) {
     return before - current.requests.length - current.sent.length;
   });
   if (!removed && !request) throw new Fail(`nothing stored with the id ${id}`);
-  print(options, { ok: true, id }, [request ? 'Request withdrawn and removed.' : 'Entry removed.']);
+  const text = !request ? 'Entry removed.' : options.local
+    ? 'Removed here only. The request link still works on the server until it expires.'
+    : 'Request withdrawn and removed.';
+  print(options, { ok: true, id, withdrawn: Boolean(request && !options.local) }, [text]);
 }
 
 const COMMANDS = { send, open, request, answer, collect, status, revoke, forget };
