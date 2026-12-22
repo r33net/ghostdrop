@@ -50,7 +50,10 @@ function pageUrl() {
   return location.origin + location.pathname;
 }
 
+class StorageFull extends Error {}
+
 function describe(error) {
+  if (error instanceof StorageFull) return t('error.storageFull');
   if (error instanceof gd.CryptoError) {
     if (error.code === 'empty') return t('error.empty');
     if (error.code === 'too-long') return t('error.tooLong', { max: formatNumber(gd.MAX_TEXT_BYTES) });
@@ -260,6 +263,7 @@ function renderSendResult() {
   $('send-password-box').hidden = !lastSend.generated;
   $('send-expires').textContent = t('expires', { date: formatDate(lastSend.expires) });
   for (const mode of ['auto', 'own', 'none']) $(`send-done-${mode}`).hidden = lastSend.mode !== mode;
+  $('send-done-unsaved').hidden = !lastSend.unsaved;
   const text = t('share.sendText', { date: formatDate(lastSend.expires) });
   renderShare('send', lastSend.link, t('share.sendSubject'),
     lastSend.mode === 'none' ? text : `${text} ${t('share.sendPassword')}`);
@@ -378,10 +382,16 @@ async function onSend(event) {
       const receipt = gd.newReceipt();
       const { id, expires } = await api.createSecret(sealed.blob, ttl, receipt.tokenHash);
       const entry = { id, expires, token: receipt.token, created: Math.floor(Date.now() / 1000), label };
-      if (storageOk) store.sent.add(entry);
-      else volatileSent.unshift(entry);
+      let kept = false;
+      if (storageOk) {
+        try {
+          store.sent.add(entry);
+          kept = true;
+        } catch { /* storage full: the receipt lives for this page view only */ }
+      }
+      if (!kept) volatileSent.unshift(entry);
       sentStatuses.set(id, { status: 'waiting' });
-      lastSend = { link: `${pageUrl()}#s/${id}/${sealed.key}`, expires, mode, generated: mode === 'auto' ? password : null };
+      lastSend = { link: `${pageUrl()}#s/${id}/${sealed.key}`, expires, mode, generated: mode === 'auto' ? password : null, unsaved: storageOk && !kept };
     });
   } catch (e) {
     showMessage(error, describe(e));
@@ -417,13 +427,19 @@ async function onRequest(event) {
     await busy($('request-submit'), 'request.busy', async () => {
       const request = gd.newRequest();
       const { id, expires } = await api.createRequest(request.publicKey, request.tokenHash, ttl);
-      store.requests.add({
-        id, label, expires,
-        created: Math.floor(Date.now() / 1000),
-        secretKey: request.secretKey,
-        token: request.token,
-        fp: request.fingerprint,
-      });
+      try {
+        store.requests.add({
+          id, label, expires,
+          created: Math.floor(Date.now() / 1000),
+          secretKey: request.secretKey,
+          token: request.token,
+          fp: request.fingerprint,
+        });
+      } catch {
+        // Without the private key nobody can open the answer: show no link, withdraw the request.
+        await api.cancelRequest(id, request.token).catch(() => {});
+        throw new StorageFull();
+      }
       statuses.set(id, 'pending');
       lastRequest = { link: requestLink(id, request.fingerprint), expires, fp: request.fingerprint };
     });

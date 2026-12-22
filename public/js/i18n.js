@@ -136,6 +136,7 @@ export const texts = {
     'send.doneOwn': 'Das Passwort steht nicht im Link. Nenn es dem Empfänger auf einem anderen Weg, zum Beispiel am Telefon.',
     'send.doneNone': 'Der Schlüssel steht hinter dem # und erreicht den Server nicht. Wer den Link unterwegs mitliest, kann das Geheimnis aber vor dem Empfänger abrufen.',
     'send.doneReceipt': 'Unter „Status“ siehst du, ob der Link geöffnet wurde.',
+    'send.doneUnsaved': 'Der Speicher dieses Browsers ist voll. Den Status siehst du nur, solange diese Seite offen bleibt.',
     'send.again': 'Weiteres Geheimnis senden',
 
     'request.intro': 'Du brauchst ein Geheimnis von jemandem? Erzeuge einen Anfrage-Link und schick ihn los. Im Link steht kein Schlüssel, Mitlesen ist also zwecklos. Die Antwort kann nur dieser Browser öffnen.',
@@ -246,6 +247,7 @@ export const texts = {
     'error.empty': 'Gib ein Geheimnis ein.',
     'error.noPassword': 'Gib ein Passwort ein oder wähle eine andere Option.',
     'error.tooLong': 'Das Geheimnis ist zu lang. Erlaubt sind {max} Bytes.',
+    'error.storageFull': 'Der Browser konnte den privaten Schlüssel nicht speichern, der Speicher ist voll oder gesperrt. Ohne ihn ließe sich die Antwort nicht öffnen, deshalb gibt es keinen Link. Lösch alte Einträge unter „Status“ oder nimm einen anderen Browser.',
     'error.network': 'Der Server ist nicht erreichbar. Prüf deine Verbindung und versuch es noch einmal.',
     'error.rate': 'Zu viele Anfragen von deinem Anschluss. Versuch es in {minutes} wieder.',
     'error.server': 'Der Server hat die Anfrage abgelehnt ({code}).',
@@ -391,6 +393,7 @@ export const texts = {
     'send.doneOwn': 'The password is not part of the link. Tell the recipient some other way, for example on the phone.',
     'send.doneNone': 'The key sits behind the # and does not reach the server. Someone who reads the link on its way can still fetch the secret before the recipient does.',
     'send.doneReceipt': 'Under “Status” you can see whether the link has been opened.',
+    'send.doneUnsaved': 'This browser’s storage is full. You can see the status only while this page stays open.',
     'send.again': 'Send another secret',
 
     'request.intro': 'Need a secret from someone? Create a request link and send it to them. The link holds no key, so intercepting it is pointless. Only this browser can open the answer.',
@@ -501,6 +504,7 @@ export const texts = {
     'error.empty': 'Enter a secret.',
     'error.noPassword': 'Enter a password or choose another option.',
     'error.tooLong': 'The secret is too long. The limit is {max} bytes.',
+    'error.storageFull': 'The browser could not store the private key: its storage is full or blocked. Without the key nobody could open the answer, so there is no link. Remove old entries under “Status” or use another browser.',
     'error.network': 'The server cannot be reached. Check your connection and try again.',
     'error.rate': 'Too many requests from your connection. Try again in {minutes}.',
     'error.server': 'The server rejected the request ({code}).',
