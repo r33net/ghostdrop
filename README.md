@@ -6,7 +6,7 @@
 
 **EN:** Share passwords, API keys and confidential text through a one-time link, encrypted and without sign-up. The link works exactly once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers. For questions in between there is a chat for two, also encrypted with X-Wing and gone without a trace once it ends.
 
-Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.4.1 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
+Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.5.0 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
 
 ---
 
@@ -80,8 +80,9 @@ jedem Webspace mit PHP, speichert in Dateien und braucht keine Datenbank und
 keinen Build-Schritt. Fertig verpackt gibt es ihn als Docker-Image.
 
 <p>
-  <img src="docs/send-de.png" alt="Senden: Einmal-Link und erzeugtes Passwort" width="400" align="top">
-  <img src="docs/request-de.png" alt="Status: gesendetes Geheimnis mit Notiz und die geöffnete Antwort auf eine Anfrage" width="400" align="top">
+  <img src="docs/send-de.png" alt="Senden: Einmal-Link und erzeugtes Passwort" width="290" align="top">
+  <img src="docs/request-de.png" alt="Status: gesendetes Geheimnis mit Notiz und die geöffnete Antwort auf eine Anfrage" width="290" align="top">
+  <img src="docs/chat-de.png" alt="Chat: Prüfcode oben, drei verschlüsselte Nachrichten" width="290" align="top">
 </p>
 
 ### Wovor ghostdrop schützt
@@ -137,6 +138,8 @@ Alphabet ohne verwechselbare Zeichen (kein i, l, o, 0, 1), rund 79 Bit.
 
 **Anfordern**
 
+<img src="docs/flow-request-de.svg" alt="Animierte Zeichnung: Dein Browser legt den öffentlichen Schlüssel auf den Server, du schickst den Anfrage-Link, der Absender verschlüsselt seine Antwort mit deinem Schlüssel, du holst sie ab und der Server löscht sie" width="620">
+
 1. Der Browser des Empfängers erzeugt ein X-Wing-Schlüsselpaar und ein
    zufälliges Token. Privaten Schlüssel und Token behält er. An den Server
    gehen der öffentliche Schlüssel und der Hash des Tokens.
@@ -150,6 +153,8 @@ Alphabet ohne verwechselbare Zeichen (kein i, l, o, 0, 1), rund 79 Bit.
    privaten Schlüssel und verwirft ihn danach.
 
 **Chat**
+
+<img src="docs/flow-chat-de.svg" alt="Animierte Zeichnung: Schlüssel auf den Server, Link an das Gegenüber, Schlüsselaustausch über den Server, gleicher Prüfcode auf beiden Seiten, Nachrichten gehen durch und nichts bleibt liegen" width="620">
 
 1. Der Browser von A erzeugt ein X-Wing-Schlüsselpaar, eine Zufallszahl
    `nA` und ein Token. An den Server gehen der öffentliche Schlüssel,
@@ -290,7 +295,7 @@ umbenannt. Übrig gebliebene `.tmp`-Dateien räumt das Skript nach einer Minute
 weg. `test_hooks` in `config.php` ist nur für die Tests und bleibt auf einem
 echten Server aus.
 
-**Aktualisieren und zurück:** `locks/` kam nach 0.4.1 dazu. Die Datensätze
+**Aktualisieren und zurück:** `locks/` kam mit 0.5.0 dazu. Die Datensätze
 blieben gleich, eine Migration gibt es nicht. Eine ältere Version
 läuft mit denselben Daten weiter, `locks/` darf dann weg.
 
@@ -335,7 +340,7 @@ lesen könnte.
 npm ci            # esbuild und die festgelegten noble-Pakete
 npm test          # Krypto-, CLI- und API-Tests
 npm run dev       # Seite und PHP-API auf http://127.0.0.1:8080
-npm run build:docs  # animierte Zeichnung für dieses README neu erzeugen
+npm run build:docs  # animierte Zeichnungen für dieses README neu erzeugen (Senden, Anfordern, Chat)
 ```
 
 `public/js/vendor/noble.js` ist ein Bündel aus `@noble/post-quantum` und
@@ -358,7 +363,7 @@ api/                  PHP-Backend: index.php (Routen), lib.php (Speicher, Limits
 worker/               Backend der Instanz ghostdrop.de, mit denselben Tests wie api/; keine Anleitung zum Selbstbetrieb
 cli/                  Kommandozeile, als ghostdrop-cli auf npm; README.md ist der Text der npm-Seite
 docker/               Dockerfile, drei Compose-Dateien, Anleitung, Text für Docker Hub (DOCKERHUB.md)
-docs/                 API-Referenz, animierte Zeichnung
+docs/                 API-Referenz, animierte Zeichnungen, Screenshots
 tests/                node --test; tests/browser/ Playwright-Skripte für den Browser
 scripts/              Vendor-Build, Zeichnung fürs README, Router für den lokalen Testserver, Release-Skripte
 ```
@@ -484,8 +489,9 @@ PHP, stores in files and needs no database and no build step. A ready-made
 Docker image packs it.
 
 <p>
-  <img src="docs/send-en.png" alt="Send: one-time link and generated password" width="400" align="top">
-  <img src="docs/request-en.png" alt="Status: sent secret with a note and the opened answer to a request" width="400" align="top">
+  <img src="docs/send-en.png" alt="Send: one-time link and generated password" width="290" align="top">
+  <img src="docs/request-en.png" alt="Status: sent secret with a note and the opened answer to a request" width="290" align="top">
+  <img src="docs/chat-en.png" alt="Chat: check code at the top, three encrypted messages" width="290" align="top">
 </p>
 
 ### What ghostdrop protects against
@@ -539,6 +545,8 @@ without look-alike characters (no i, l, o, 0, 1), about 79 bits.
 
 **Request mode**
 
+<img src="docs/flow-request-en.svg" alt="Animated drawing: your browser puts the public key on the server, you send the request link, the sender encrypts the answer with your key, you collect it and the server deletes it" width="620">
+
 1. The recipient's browser creates an X-Wing key pair and a random token. It
    keeps the private key and the token and sends the public key and the hash
    of the token to the server.
@@ -552,6 +560,8 @@ without look-alike characters (no i, l, o, 0, 1), about 79 bits.
    then forgets it.
 
 **Chat**
+
+<img src="docs/flow-chat-en.svg" alt="Animated drawing: key to the server, link to the other side, key exchange through the server, the same check code on both sides, messages pass through and nothing stays behind" width="620">
 
 1. A's browser creates an X-Wing key pair, a random value `nA` and a token.
    The server gets the public key, SHA-256(`nA`) as a commitment and the
@@ -687,7 +697,7 @@ written in full to a `.tmp` file first and then renamed. The cleanup removes
 leftover `.tmp` files after a minute. `test_hooks` in `config.php` is for the
 tests only and stays off on a real server.
 
-**Updating and going back:** `locks/` came after 0.4.1. The records stayed
+**Updating and going back:** `locks/` came with 0.5.0. The records stayed
 the same, there is no migration. An older version keeps working
 with the same data; `locks/` can then be deleted.
 
@@ -731,7 +741,7 @@ server could read the secret from the page.
 npm ci            # esbuild and the pinned noble packages
 npm test          # crypto, command line and API tests
 npm run dev       # page and PHP API on http://127.0.0.1:8080
-npm run build:docs  # rebuild the animated drawing for this README
+npm run build:docs  # rebuild the animated drawings for this README (send, request, chat)
 ```
 
 `public/js/vendor/noble.js` is a bundle of `@noble/post-quantum` and its
@@ -750,7 +760,7 @@ Layout:
 public/            the tool: index.html, css/, js/, config.js. An installation needs nothing else
 public/js/crypto.js   all encryption and decryption
 public/js/vendor/     bundled noble libraries
-docs/              API reference, animated drawing (npm run build:docs)
+docs/              API reference, animated drawings (npm run build:docs), screenshots
 api/               PHP backend: index.php (routes), lib.php (storage, limits)
 worker/            backend of the ghostdrop.de instance, covered by the same tests as api/; not documented for self-hosting
 cli/               command line, on npm as ghostdrop-cli; README.md is the text of the npm page

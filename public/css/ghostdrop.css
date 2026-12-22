@@ -383,7 +383,7 @@ form .notice { margin: 8px 0 12px; }
 .how-steps li::marker { color: var(--accent); font-weight: 700; }
 .how-steps b { color: var(--ink); }
 
-/* Animated drawing: one 14-second loop in four phases.
+/* Animated drawings: each a loop in four phases (send 14 s, request 28 s, chat 40 s).
    scripts/build-docs.mjs copies the rules between the docs-svg markers into docs/flow-*.svg. */
 .flow { --cycle: 14s; max-width: 620px; margin: 0 auto; }
 .flow svg { display: block; width: 100%; height: auto; color: var(--ink); }
@@ -463,8 +463,6 @@ form .notice { margin: 8px 0 12px; }
 @keyframes gd-n2 { 0%, 15% { fill: var(--surface); } 17%, 34% { fill: var(--accent-soft); } 36%, 100% { fill: var(--surface); } }
 @keyframes gd-n3 { 0%, 36% { fill: var(--surface); } 38%, 56% { fill: var(--accent-soft); } 58%, 100% { fill: var(--surface); } }
 @keyframes gd-n4 { 0%, 58% { fill: var(--surface); } 60%, 95% { fill: var(--accent-soft); } 98%, 100% { fill: var(--surface); } }
-
-/* docs-svg:end */
 
 /* Request and chat: the same drawing style and the same four phases as the
    send flow (0-15 %, 15-36 %, 36-58 %, 58-98 % of the loop). Captions and
@@ -615,6 +613,9 @@ form .notice { margin: 8px 0 12px; }
   89%, 100% { opacity: 0; transform: translate(-256px, 0); }
 }
 @keyframes gc-wiped { 0%, 89% { opacity: 0; } 91%, 96% { opacity: 1; } 100% { opacity: 0; } }
+
+/* docs-svg:end */
+
 
 /* What to rely on, and where to read more. */
 
