@@ -31,14 +31,16 @@ function php() {
     name: 'php',
     available: spawnSync('php', ['-v']).status === 0,
     receiptFields: ['exp', 'read', 'revoked', 'secret_exp', 'th'],
-    async start() {
+    async start(options = {}) {
+      const settings = { ...SETTINGS, ...options };
       dir = mkdtempSync(join(tmpdir(), 'ghostdrop-'));
       const config = join(dir, 'config.php');
       writeFileSync(config, `<?php return [
         'data_dir' => '${dir}/data',
         'allowed_origins' => ['${ORIGIN}'],
-        'pow_bits' => ${SETTINGS.powBits},
-        'rate_limits' => ['write' => ${SETTINGS.rateWrite}, 'read' => 0],
+        'pow_bits' => ${settings.powBits},
+        'rate_limits' => ['write' => ${settings.rateWrite}, 'read' => 0],
+        'test_hooks' => true,
       ];`);
       const port = 18000 + Math.floor(Math.random() * 2000);
       server = spawn('php', ['-S', `127.0.0.1:${port}`, 'scripts/dev-router.php'], {
@@ -61,6 +63,10 @@ function php() {
     },
     async quietChat(id) {
       writeFileSync(file('chats', id), JSON.stringify({ ...read('chats', id), last: 1 }));
+    },
+    /** The next request that reaches the named point in api/ waits there for ms. */
+    pause(point, ms) {
+      writeFileSync(join(dir, 'data', 'test-pause'), `${point} ${ms}`);
     },
     async cleanup() {
       const run = spawnSync('php', ['api/cleanup.php'], {
@@ -89,7 +95,8 @@ function worker() {
     name: 'worker',
     available: existsSync('node_modules/wrangler/bin/wrangler.js'),
     receiptFields: ['exp', 'read_at', 'revoked_at', 'secret_exp', 'th'],
-    async start() {
+    async start(options = {}) {
+      const settings = { ...SETTINGS, ...options };
       dir = mkdtempSync(join(tmpdir(), 'ghostdrop-worker-'));
       const migrate = wrangler(['d1', 'migrations', 'apply', 'ghostdrop', '--local', '--persist-to', dir]);
       if (migrate.status !== 0) throw new Error(`wrangler d1 migrations apply: ${migrate.stdout}${migrate.stderr}`);
@@ -97,6 +104,7 @@ function worker() {
       server = spawn(process.execPath, [
         'node_modules/wrangler/bin/wrangler.js', 'dev', '-c', config,
         '--port', String(port), '--persist-to', dir, '--test-scheduled',
+        '--var', `POW_BITS:${settings.powBits}`, '--var', `RATE_WRITE:${settings.rateWrite}`,
       ], { env, stdio: 'ignore' });
       this.port = port;
       this.base = `http://127.0.0.1:${port}/api/`;
