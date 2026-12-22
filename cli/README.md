@@ -132,7 +132,14 @@ Fehler gehen auf die Fehlerausgabe, der Rückgabewert ist dann 1.
 
 ### Was auf deinem Rechner liegt
 
-`~/.config/ghostdrop/state.json` (unter Windows in `%APPDATA%`) enthält die privaten Schlüssel offener Anfragen und die Token für die Lesebestätigung, mit Modus 600. Geheimnisse und Links speichert `ghostdrop` nicht.
+Die Zustandsdatei enthält die privaten Schlüssel offener Anfragen und die Token für die Lesebestätigung. Geheimnisse und Links speichert `ghostdrop` nicht. Ausnahme: Ein passwortgeschütztes Geheimnis, das `open` ohne Terminal und ohne passendes `GHOSTDROP_PASSWORD` nicht öffnen konnte, bleibt dort verschlüsselt liegen, bis du denselben Befehl mit Passwort wiederholst, höchstens eine Woche. Ohne den Schlüssel aus dem Link ist es wertlos.
+
+| System | Ort | Schutz |
+| --- | --- | --- |
+| Linux, macOS | `$XDG_CONFIG_HOME/ghostdrop/state.json`, sonst `~/.config/ghostdrop/state.json` | Modus 600, nur dein Konto darf lesen |
+| Windows | `%APPDATA%\ghostdrop\state.json` (z. B. `C:\Users\<Name>\AppData\Roaming\ghostdrop\state.json`) | Windows kennt keinen Modus 600. Die Datei erbt die Rechte des Ordners: in `%APPDATA%` sind das dein Konto, SYSTEM und die Administratoren. Liegt `GHOSTDROP_STATE` woanders, gelten die Rechte dieses Ordners. Prüfen: `icacls "%APPDATA%\ghostdrop\state.json"` |
+
+Mit `GHOSTDROP_STATE` legst du die Datei selbst fest. `%APPDATA%` ist ein Roaming-Ordner: Mit servergespeicherten Profilen wandert die Datei mit.
 
 ### Eigene Instanz
 
@@ -274,7 +281,14 @@ Errors go to standard error and the exit code is 1.
 
 ### What stays on your machine
 
-`~/.config/ghostdrop/state.json` (on Windows in `%APPDATA%`) holds the private keys of open requests and the tokens for read receipts, with mode 600. `ghostdrop` stores no secrets and no links.
+The state file holds the private keys of open requests and the tokens for read receipts. `ghostdrop` stores no secrets and no links, with one exception: a password-protected secret that `open` could not open without a terminal and without a matching `GHOSTDROP_PASSWORD` stays there encrypted until you run the same command with the password, for a week at most. Without the key from the link it is worthless.
+
+| System | Location | Protection |
+| --- | --- | --- |
+| Linux, macOS | `$XDG_CONFIG_HOME/ghostdrop/state.json`, otherwise `~/.config/ghostdrop/state.json` | mode 600, only your account can read it |
+| Windows | `%APPDATA%\ghostdrop\state.json` (for example `C:\Users\<name>\AppData\Roaming\ghostdrop\state.json`) | Windows has no mode 600. The file takes the permissions of its folder: in `%APPDATA%` that is your account, SYSTEM and the administrators. If `GHOSTDROP_STATE` points elsewhere, that folder's permissions apply. Check with `icacls "%APPDATA%\ghostdrop\state.json"` |
+
+`GHOSTDROP_STATE` sets the file yourself. `%APPDATA%` is a roaming folder: with roaming profiles the file travels along.
 
 ### Your own instance
 
