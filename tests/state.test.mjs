@@ -63,7 +63,11 @@ test('Windows: the state file is not readable by Everyone, Users or Authenticate
   const result = await run(['forget', 'id0'], { GHOSTDROP_STATE: path, SystemRoot: process.env.SystemRoot });
   assert.equal(result.code, 0, result.stderr);
   const script = `(Get-Acl -LiteralPath '${path.replace(/'/g, "''")}').Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }`;
-  const acl = spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' });
+  // PowerShell 7 (pwsh) if present. Windows PowerShell 5 fails to load Get-Acl when it
+  // inherits the module path of PowerShell 7 (as on GitHub runners), so it runs without it.
+  const { PSModulePath: _, ...plain } = process.env;
+  let acl = spawnSync('pwsh', ['-NoProfile', '-Command', script], { encoding: 'utf8' });
+  if (acl.error || acl.status !== 0) acl = spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', env: plain });
   assert.equal(acl.status, 0, acl.stderr);
   const sids = acl.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   for (const open of ['S-1-1-0', 'S-1-5-32-545', 'S-1-5-11']) assert.ok(!sids.includes(open), `${open} may read the state file`);
