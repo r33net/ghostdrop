@@ -66,7 +66,9 @@ test('a broken receipt folder: no secret without its receipt', { skip: !havePhp 
 });
 
 test('a broken answer folder is a storage error, not "answered"', { skip: !havePhp }, async () => {
-  const data = join(dir, 'broken');
+  // A data folder of its own: the cleanup that runs now and then creates every subfolder.
+  const data = join(dir, 'broken-answers');
+  mkdirSync(data);
   writeFileSync(join(data, 'answers'), 'a file where the folder should be');
   await start(data);
   const req = c.newRequest();
