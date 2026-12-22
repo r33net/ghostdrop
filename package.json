@@ -1,7 +1,7 @@
 {
   "name": "ghostdrop-cli",
   "version": "0.4.1",
-  "description": "Command line for ghostdrop: one-time secret sharing with end-to-end encryption and a post-quantum request mode",
+  "description": "Command line for ghostdrop: share passwords, API keys and confidential text through one-time links, end-to-end encrypted, with a post-quantum request mode",
   "license": "Apache-2.0",
   "homepage": "https://ghostdrop.de/docs/cli/",
   "repository": {
@@ -40,8 +40,7 @@
     "build:vendor": "node scripts/build-vendor.mjs",
     "build:docs": "node scripts/build-docs.mjs",
     "test": "node --test",
-    "dev": "php -S 127.0.0.1:8080 scripts/dev-router.php",
-    "dev:worker": "wrangler d1 migrations apply ghostdrop --local -c worker/wrangler.test.jsonc && wrangler dev -c worker/wrangler.test.jsonc --port 8080"
+    "dev": "php -S 127.0.0.1:8080 scripts/dev-router.php"
   },
   "devDependencies": {
     "@noble/post-quantum": "0.8.0",

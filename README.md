@@ -2,9 +2,9 @@
 
 # ghostdrop
 
-**DE:** Übergib ein Passwort, einen PSK oder einen API-Key über einen Link, der nur einmal funktioniert. Der Browser verschlüsselt, der Server speichert nur Unlesbares und löscht es beim ersten Abruf. Im Modus „Anfordern“ schützt X-Wing (ML-KEM-768 + X25519) die Übergabe auch gegen spätere Quantencomputer. Für Rückfragen gibt es einen Chat zu zweit, ebenfalls mit X-Wing verschlüsselt und nach dem Beenden spurlos weg.
+**DE:** Teile Passwörter, API-Keys und vertrauliche Texte per Einmal-Link, verschlüsselt und ohne Anmeldung. Der Link funktioniert genau einmal. Der Browser verschlüsselt, der Server speichert nur Unlesbares und löscht es beim ersten Abruf. Im Modus „Anfordern“ schützt X-Wing (ML-KEM-768 + X25519) die Übergabe auch gegen spätere Quantencomputer. Für Rückfragen gibt es einen Chat zu zweit, ebenfalls mit X-Wing verschlüsselt und nach dem Beenden spurlos weg.
 
-**EN:** Hand over a password, a pre-shared key or an API key through a link that works only once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers. For questions in between there is a chat for two, also encrypted with X-Wing and gone without a trace once it ends.
+**EN:** Share passwords, API keys and confidential text through a one-time link, encrypted and without sign-up. The link works exactly once. The browser encrypts, the server stores ciphertext it cannot read and deletes it on the first fetch. In request mode X-Wing (ML-KEM-768 + X25519) also protects the handover against future quantum computers. For questions in between there is a chat for two, also encrypted with X-Wing and gone without a trace once it ends.
 
 Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.4.1 · [Releases](https://github.com/r33net/ghostdrop/releases) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop) · [npm](https://www.npmjs.com/package/ghostdrop-cli) · [Deutsch](#deutsch) · [English](#english) · [Docs](https://ghostdrop.de/docs/) · [API](docs/API.md) · [Security](SECURITY.md)
 
@@ -32,7 +32,7 @@ Website: [ghostdrop.de](https://ghostdrop.de) · Version 0.4.1 · [Releases](htt
 
 Inhalt: [Wovor ghostdrop schützt](#wovor-ghostdrop-schützt) ·
 [So funktioniert es](#so-funktioniert-es) ·
-Installation mit [Docker](#installation-mit-docker), [PHP](#installation-mit-php), [Cloudflare](#installation-bei-cloudflare) ·
+Installation mit [Docker](#installation-mit-docker), [PHP](#installation-mit-php) ·
 [Kommandozeile](#kommandozeile) ·
 [Schutz vor Missbrauch](#schutz-vor-missbrauch) ·
 [Entwicklung](#entwicklung) · [API](#api) · [Lizenz](#lizenz)
@@ -75,13 +75,9 @@ Art: Die Übergabe bleibt auch dann vertraulich, wenn jemand den Verkehr heute
 mitschneidet und später einen Quantencomputer hat.
 
 Ohne Konten, ohne Cookies, ohne fremde Skripte. Die Oberfläche gibt es auf
-Deutsch und Englisch. Für den Server hast du die Wahl zwischen zwei Backends
-mit derselben API:
-
-- **PHP** (`api/`): für jeden Webspace mit PHP, speichert in Dateien, braucht
-  keine Datenbank und keinen Build-Schritt.
-- **Cloudflare Worker** (`worker/`): läuft ohne eigenen Server bei Cloudflare
-  und speichert in einer D1-Datenbank.
+Deutsch und Englisch. Der Server ist ein PHP-Backend (`api/`): Es läuft auf
+jedem Webspace mit PHP, speichert in Dateien und braucht keine Datenbank und
+keinen Build-Schritt. Fertig verpackt gibt es ihn als Docker-Image.
 
 <p>
   <img src="docs/send-de.png" alt="Senden: Einmal-Link und erzeugtes Passwort" width="400" align="top">
@@ -266,7 +262,7 @@ bei Buy Me a Coffee. Bleibt ein Wert leer, fehlt der Link.
 **Header**
 
 `public/index.html` bringt eine Content Security Policy als Meta-Tag mit.
-Hosts, die `public/_headers` lesen (Cloudflare Pages, Netlify), senden sie
+Hosts, die `public/_headers` lesen (zum Beispiel Netlify), senden sie
 zusätzlich als Header zusammen mit `frame-ancestors 'none'`. Auf Apache oder
 nginx setzt du die Header aus dieser Datei selbst.
 
@@ -294,43 +290,9 @@ umbenannt. Übrig gebliebene `.tmp`-Dateien räumt das Skript nach einer Minute
 weg. `test_hooks` in `config.php` ist nur für die Tests und bleibt auf einem
 echten Server aus.
 
-**Aktualisieren und zurück:** `locks/` kam nach 0.4.1 dazu. Datensätze und
-D1-Schema blieben gleich, eine Migration gibt es nicht. Eine ältere Version
+**Aktualisieren und zurück:** `locks/` kam nach 0.4.1 dazu. Die Datensätze
+blieben gleich, eine Migration gibt es nicht. Eine ältere Version
 läuft mit denselben Daten weiter, `locks/` darf dann weg.
-
-### Installation bei Cloudflare
-
-Der Worker liefert die Seite aus `public/` und beantwortet `/api/` selbst.
-Seite und API liegen damit unter derselben Adresse. Du brauchst ein
-Cloudflare-Konto, der kostenlose Tarif reicht.
-
-```sh
-npm ci
-npx wrangler login
-npx wrangler d1 create ghostdrop
-cp worker/wrangler.example.jsonc worker/wrangler.jsonc
-# database_id aus der Ausgabe von "d1 create" in worker/wrangler.jsonc eintragen
-npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc
-npx wrangler deploy -c worker/wrangler.jsonc
-```
-
-Im kostenlosen Workers-Tarif sind 100.000 Anfragen am Tag frei. Ein Chat
-fragt jede Sekunde pro Seite nach, eine Stunde Chat zu zweit sind also rund
-7.200 Anfragen.
-
-Eine eigene Domain trägst du unter `routes` in `worker/wrangler.jsonc` ein.
-Die Einstellungen stehen dort unter `vars` und entsprechen denen des
-PHP-Backends: `TTL_OPTIONS`, `MAX_SECRET_BLOB`, `MAX_ANSWER_BLOB`, `POW_BITS`,
-`RATE_WRITE`, `RATE_READ`, `RATE_CHAT`, `RECEIPT_DAYS`, `ALLOWED_ORIGINS`. Abgelaufene
-Einträge entfernt ein Cron-Trigger alle 15 Minuten.
-
-Nach einem Update mit neuer Datei unter `worker/migrations/` führst du
-`wrangler d1 migrations apply` vor dem Deploy noch einmal aus.
-
-Cloudflare kann eigene Skripte in Seiten einfügen. Lass für die Domain
-deshalb Rocket Loader, die E-Mail-Verschleierung, die automatische Einbindung
-von Web Analytics und die JavaScript-Erkennung des Bot-Schutzes ausgeschaltet.
-Sonst läuft fremder Code auf einer Seite, die Geheimnisse verarbeitet.
 
 ### Kommandozeile
 
@@ -371,9 +333,8 @@ lesen könnte.
 
 ```sh
 npm ci            # esbuild und die festgelegten noble-Pakete
-npm test          # Krypto-Tests und API-Tests gegen beide Backends
+npm test          # Krypto-, CLI- und API-Tests
 npm run dev       # Seite und PHP-API auf http://127.0.0.1:8080
-npm run dev:worker  # Seite und Worker mit lokaler D1 auf http://127.0.0.1:8080
 npm run build:docs  # animierte Zeichnung für dieses README neu erzeugen
 ```
 
@@ -394,7 +355,7 @@ public/               das Tool: index.html, css/, js/, config.js. Mehr braucht e
 public/js/crypto.js   gesamte Ver- und Entschlüsselung
 public/js/vendor/     gebündelte noble-Bibliotheken
 api/                  PHP-Backend: index.php (Routen), lib.php (Speicher, Limits)
-worker/               Cloudflare-Backend: src/index.js, migrations/, wrangler.example.jsonc
+worker/               Backend der Instanz ghostdrop.de, mit denselben Tests wie api/; keine Anleitung zum Selbstbetrieb
 cli/                  Kommandozeile, als ghostdrop-cli auf npm; README.md ist der Text der npm-Seite
 docker/               Dockerfile, drei Compose-Dateien, Anleitung, Text für Docker Hub (DOCKERHUB.md)
 docs/                 API-Referenz, animierte Zeichnung
@@ -479,7 +440,7 @@ Autor über einen Link in der Fußzeile.
 
 Contents: [What ghostdrop protects against](#what-ghostdrop-protects-against) ·
 [How it works](#how-it-works) ·
-install with [Docker](#install-with-docker), [PHP](#install-with-php), [Cloudflare](#install-on-cloudflare) ·
+install with [Docker](#install-with-docker), [PHP](#install-with-php) ·
 [Command line](#command-line) ·
 [Abuse protection](#abuse-protection) ·
 [Development](#development) · [API](#api-1) · [License](#license)
@@ -518,12 +479,9 @@ stays confidential even if someone records the traffic today and owns a
 quantum computer later.
 
 No accounts, no cookies, no third-party scripts. German and English user
-interface. For the server you choose between two backends with the same API:
-
-- **PHP** (`api/`): for any web space with PHP, stores in files, needs no
-  database and no build step.
-- **Cloudflare Worker** (`worker/`): runs on Cloudflare without a server of
-  your own and stores in a D1 database.
+interface. The server is a PHP backend (`api/`): it runs on any web space with
+PHP, stores in files and needs no database and no build step. A ready-made
+Docker image packs it.
 
 <p>
   <img src="docs/send-en.png" alt="Send: one-time link and generated password" width="400" align="top">
@@ -702,7 +660,7 @@ An empty value hides the link.
 **Headers**
 
 `public/index.html` carries a Content Security Policy as a meta tag. Hosts
-that read `public/_headers` (Cloudflare Pages, Netlify) also send it as a
+that read `public/_headers` (Netlify, for example) also send it as a
 header together with `frame-ancestors 'none'`. On Apache or nginx set the
 headers from that file yourself.
 
@@ -729,43 +687,9 @@ written in full to a `.tmp` file first and then renamed. The cleanup removes
 leftover `.tmp` files after a minute. `test_hooks` in `config.php` is for the
 tests only and stays off on a real server.
 
-**Updating and going back:** `locks/` came after 0.4.1. Records and the D1
-schema stayed the same, there is no migration. An older version keeps working
+**Updating and going back:** `locks/` came after 0.4.1. The records stayed
+the same, there is no migration. An older version keeps working
 with the same data; `locks/` can then be deleted.
-
-### Install on Cloudflare
-
-The Worker serves the page from `public/` and answers `/api/` itself, so page
-and API share one address. You need a Cloudflare account; the free plan is
-enough.
-
-```sh
-npm ci
-npx wrangler login
-npx wrangler d1 create ghostdrop
-cp worker/wrangler.example.jsonc worker/wrangler.jsonc
-# put the database_id from the "d1 create" output into worker/wrangler.jsonc
-npx wrangler d1 migrations apply ghostdrop --remote -c worker/wrangler.jsonc
-npx wrangler deploy -c worker/wrangler.jsonc
-```
-
-The free Workers plan includes 100,000 requests a day. A chat polls every
-second on each side, so one hour of chat between two people takes about
-7,200 requests.
-
-Add your own domain under `routes` in `worker/wrangler.jsonc`. The settings
-live there under `vars` and match those of the PHP backend: `TTL_OPTIONS`,
-`MAX_SECRET_BLOB`, `MAX_ANSWER_BLOB`, `POW_BITS`, `RATE_WRITE`, `RATE_READ`,
-`RATE_CHAT`, `RECEIPT_DAYS`, `ALLOWED_ORIGINS`. A cron trigger removes expired entries
-every 15 minutes.
-
-After an update that brings a new file under `worker/migrations/`, run
-`wrangler d1 migrations apply` again before you deploy.
-
-Cloudflare can insert scripts of its own into pages. For this domain keep
-Rocket Loader, email obfuscation, the automatic Web Analytics snippet and the
-JavaScript detections of bot protection switched off. Otherwise foreign code
-runs on a page that handles secrets.
 
 ### Command line
 
@@ -805,9 +729,8 @@ server could read the secret from the page.
 
 ```sh
 npm ci            # esbuild and the pinned noble packages
-npm test          # crypto tests and API tests against both backends
+npm test          # crypto, command line and API tests
 npm run dev       # page and PHP API on http://127.0.0.1:8080
-npm run dev:worker  # page and Worker with a local D1 on http://127.0.0.1:8080
 npm run build:docs  # rebuild the animated drawing for this README
 ```
 
@@ -829,7 +752,7 @@ public/js/crypto.js   all encryption and decryption
 public/js/vendor/     bundled noble libraries
 docs/              API reference, animated drawing (npm run build:docs)
 api/               PHP backend: index.php (routes), lib.php (storage, limits)
-worker/            Cloudflare backend: src/index.js, migrations/, wrangler.example.jsonc
+worker/            backend of the ghostdrop.de instance, covered by the same tests as api/; not documented for self-hosting
 cli/               command line, on npm as ghostdrop-cli; README.md is the text of the npm page
 docker/            Dockerfile, three compose files, instructions, text for Docker Hub (DOCKERHUB.md)
 tests/             node --test; tests/browser/ Playwright scripts for the browser

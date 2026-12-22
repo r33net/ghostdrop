@@ -1,4 +1,4 @@
-# Response headers for hosts that read this file (Cloudflare Pages, Netlify).
+# Response headers for hosts that read this file (Netlify, for example).
 # For Apache or nginx see README, section "Headers".
 /*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

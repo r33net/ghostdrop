@@ -2,9 +2,9 @@
 
 # ghostdrop-cli
 
-**DE:** Die Kommandozeile zu [ghostdrop.de](https://ghostdrop.de). Sie übergibt Passwörter, PSKs und API-Keys über Links, die nur einmal funktionieren. Verschlüsselt wird auf deinem Rechner, der Server speichert nur Unlesbares. Anfragen schützt X-Wing (ML-KEM-768 + X25519) auch gegen spätere Quantencomputer. Den Chat von ghostdrop gibt es bisher nur im Browser.
+**DE:** Die Kommandozeile zu [ghostdrop.de](https://ghostdrop.de). Sie teilt Passwörter, API-Keys und vertrauliche Texte per Einmal-Link, ohne Anmeldung. Verschlüsselt wird auf deinem Rechner, der Server speichert nur Unlesbares. Anfragen schützt X-Wing (ML-KEM-768 + X25519) auch gegen spätere Quantencomputer. Den Chat von ghostdrop gibt es bisher nur im Browser.
 
-**EN:** The command line for [ghostdrop.de](https://ghostdrop.de). It hands over passwords, pre-shared keys and API keys through links that work only once. Your machine encrypts, the server stores ciphertext it cannot read. Requests use X-Wing (ML-KEM-768 + X25519) and stay safe against future quantum computers. The ghostdrop chat is in the browser only for now.
+**EN:** The command line for [ghostdrop.de](https://ghostdrop.de). It shares passwords, API keys and confidential text through one-time links, without sign-up. Your machine encrypts, the server stores ciphertext it cannot read. Requests use X-Wing (ML-KEM-768 + X25519) and stay safe against future quantum computers. The ghostdrop chat is in the browser only for now.
 
 [Deutsch](#deutsch) · [English](#english) · [Doku / Docs](https://ghostdrop.de/docs/cli/) · [GitHub](https://github.com/r33net/ghostdrop) · [Docker Hub](https://hub.docker.com/r/r33net/ghostdrop)
 
@@ -149,7 +149,7 @@ export GHOSTDROP_SERVER=https://secrets.example.org
 
 Beim Öffnen und Antworten steht die Instanz schon im Link. Für ein Zertifikat einer eigenen CA: `export NODE_EXTRA_CA_CERTS=/pfad/zur/ca.pem`.
 
-Eine eigene Instanz betreibst du mit Docker, auf einem PHP-Webspace oder bei Cloudflare:
+Eine eigene Instanz betreibst du mit Docker oder auf einem PHP-Webspace:
 
 ```sh
 docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \
@@ -298,7 +298,7 @@ export GHOSTDROP_SERVER=https://secrets.example.org
 
 When opening and answering, the instance is part of the link. For a certificate from your own CA: `export NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
 
-Run your own instance with Docker, on PHP web hosting or on Cloudflare:
+Run your own instance with Docker or on PHP web hosting:
 
 ```sh
 docker run -d --name ghostdrop -p 127.0.0.1:8080:80 \

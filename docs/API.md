@@ -4,9 +4,9 @@ Reference for version 1 of the HTTP API. It describes everything a client
 needs to talk to a ghostdrop server without the web page: the endpoints, the
 proof of work, the link formats and the layout of the encrypted blobs.
 
-There are two implementations of this API in the repository, the PHP backend
-in `api/` and the Cloudflare Worker in `worker/`. They behave the same; the
-test suite in `tests/api.test.mjs` runs against both.
+The PHP backend in `api/` implements this API. `worker/` holds a second
+implementation that the instance ghostdrop.de runs; it behaves the same, and
+the test suite in `tests/api.test.mjs` runs against both.
 
 The API never receives a key or plain text. A client that follows this
 document encrypts before it sends and decrypts after it fetches.
