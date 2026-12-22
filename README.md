@@ -286,6 +286,18 @@ pünktlich geschehen, ruf das Aufräum-Skript per Cron auf:
 */15 * * * * php /pfad/zu/api/cleanup.php
 ```
 
+Im Datenordner legt die API je Art einen Unterordner an (`secrets/`,
+`requests/`, `answers/`, `receipts/`, `chats/`) und dazu `locks/` mit 256
+festen Sperrdateien: Alle Schritte zu einer ID laufen unter derselben Sperre.
+Jeder Eintrag wird erst vollständig in eine `.tmp`-Datei geschrieben und dann
+umbenannt. Übrig gebliebene `.tmp`-Dateien räumt das Skript nach einer Minute
+weg. `test_hooks` in `config.php` ist nur für die Tests und bleibt auf einem
+echten Server aus.
+
+**Aktualisieren und zurück:** `locks/` kam nach 0.4.1 dazu. Datensätze und
+D1-Schema blieben gleich, eine Migration gibt es nicht. Eine ältere Version
+läuft mit denselben Daten weiter, `locks/` darf dann weg.
+
 ### Installation bei Cloudflare
 
 Der Worker liefert die Seite aus `public/` und beantwortet `/api/` selbst.
@@ -368,8 +380,12 @@ npm run build:docs  # animierte Zeichnung für dieses README neu erzeugen
 `public/js/vendor/noble.js` ist ein Bündel aus `@noble/post-quantum` und
 dessen Abhängigkeiten. `npm run build:vendor` baut es aus den Versionen, die
 `package-lock.json` festlegt. Der SHA-256 des Bündels steht in
-`public/js/vendor/noble.sha256`. Bau es neu und vergleich, wenn du es prüfen
-willst.
+`public/js/vendor/noble.sha256`. Die CI baut es nach `npm ci` neu und bricht
+ab, wenn es nicht Byte für Byte dem eingecheckten entspricht.
+
+Abläufe, die einen echten Browser brauchen (voller Speicher, Linkwechsel,
+Chat nach Sendefehler, Statusprüfung), prüfen die Playwright-Skripte in
+`tests/browser/`, siehe [tests/browser/README.md](tests/browser/README.md).
 
 Aufbau:
 
@@ -382,8 +398,8 @@ worker/               Cloudflare-Backend: src/index.js, migrations/, wrangler.ex
 cli/                  Kommandozeile, als ghostdrop-cli auf npm; README.md ist der Text der npm-Seite
 docker/               Dockerfile, drei Compose-Dateien, Anleitung, Text für Docker Hub (DOCKERHUB.md)
 docs/                 API-Referenz, animierte Zeichnung
-tests/                node --test
-scripts/              Vendor-Build, Zeichnung fürs README, Router für den lokalen Testserver
+tests/                node --test; tests/browser/ Playwright-Skripte für den Browser
+scripts/              Vendor-Build, Zeichnung fürs README, Router für den lokalen Testserver, Release-Skripte
 ```
 
 Docker-Image und Download enthalten nur `public/` und `api/`. Die Doku steht
@@ -399,7 +415,10 @@ das Image und prüft es mit Trivy. Ein Tag wie `v0.1.0`, passend zur Version in
 `package.json`, veröffentlicht das Image für amd64 und arm64 auf Docker Hub und
 GHCR, die Kommandozeile als `ghostdrop-cli` auf npm (ohne Token, über Trusted
 Publishing) und
-hängt den Download für PHP-Hosts an das GitHub-Release. Mit dem
+hängt den Download für PHP-Hosts an das GitHub-Release. Freigaben laufen
+nacheinander: Zuerst geht die Version unter ihrem eigenen Tag raus, danach
+prüft `scripts/release-floating.sh` die Tags erneut und verschiebt `0.x` und
+`latest` nur, wenn sie dann noch die neueste ist. Mit dem
 Repository-Secret `SLACK_WEBHOOK_URL` meldet `notify.yml` Pushes, Pull Requests,
 Releases und fehlgeschlagene Läufe an Slack.
 
@@ -703,6 +722,17 @@ on time, call the cleanup script from cron:
 */15 * * * * php /path/to/api/cleanup.php
 ```
 
+In the data folder the API keeps one subfolder per kind (`secrets/`,
+`requests/`, `answers/`, `receipts/`, `chats/`) and `locks/` with 256 fixed
+lock files: every step on one id runs under the same lock. Each record is
+written in full to a `.tmp` file first and then renamed. The cleanup removes
+leftover `.tmp` files after a minute. `test_hooks` in `config.php` is for the
+tests only and stays off on a real server.
+
+**Updating and going back:** `locks/` came after 0.4.1. Records and the D1
+schema stayed the same, there is no migration. An older version keeps working
+with the same data; `locks/` can then be deleted.
+
 ### Install on Cloudflare
 
 The Worker serves the page from `public/` and answers `/api/` itself, so page
@@ -784,7 +814,12 @@ npm run build:docs  # rebuild the animated drawing for this README
 `public/js/vendor/noble.js` is a bundle of `@noble/post-quantum` and its
 dependencies, built with `npm run build:vendor` from the versions pinned in
 `package-lock.json`. The SHA-256 of the bundle is in
-`public/js/vendor/noble.sha256`; rebuild and compare if you want to check it.
+`public/js/vendor/noble.sha256`. CI rebuilds it after `npm ci` and fails if it
+differs from the committed one in a single byte.
+
+Flows that need a real browser (full storage, switching links, chat after a
+failed send, status checks) are covered by the Playwright scripts in
+`tests/browser/`, see [tests/browser/README.md](tests/browser/README.md).
 
 Layout:
 
@@ -797,8 +832,8 @@ api/               PHP backend: index.php (routes), lib.php (storage, limits)
 worker/            Cloudflare backend: src/index.js, migrations/, wrangler.example.jsonc
 cli/               command line, on npm as ghostdrop-cli; README.md is the text of the npm page
 docker/            Dockerfile, three compose files, instructions, text for Docker Hub (DOCKERHUB.md)
-tests/             node --test
-scripts/           vendor build, drawing for the README, router for the local dev server
+tests/             node --test; tests/browser/ Playwright scripts for the browser
+scripts/           vendor build, drawing for the README, router for the local dev server, release scripts
 ```
 
 The Docker image and the download hold only `public/` and `api/`. The
@@ -813,7 +848,10 @@ GitHub Actions (`.github/workflows/`) runs the tests on every push, builds the
 image and scans it with Trivy. A tag like `v0.1.0` that matches the version in
 `package.json` publishes the image for amd64 and arm64 to Docker Hub and GHCR, the
 command line as `ghostdrop-cli` to npm (no token, through trusted publishing), and attaches the
-download for PHP hosts to the GitHub release. With the
+download for PHP hosts to the GitHub release. Releases run one after the
+other: the version goes out under its own tag first, then
+`scripts/release-floating.sh` checks the tags again and moves `0.x` and
+`latest` only if it is still the newest. With the
 repository secret `SLACK_WEBHOOK_URL`, `notify.yml` reports pushes, pull
 requests, releases and failed runs to Slack.
 
