@@ -466,6 +466,151 @@ form .notice { margin: 8px 0 12px; }
 
 /* docs-svg:end */
 
+/* Request and chat: the same drawing style and the same four phases as the
+   send flow (0-15 %, 15-36 %, 36-58 %, 58-98 % of the loop). Captions and
+   step numbers reuse .flow-cap1..4 and .flow-n1..4. */
+.flow[hidden], .how-steps[hidden] { display: none; }
+.flow-c-code { fill: var(--accent); stroke: none; font: 600 14px var(--mono); text-anchor: middle; letter-spacing: 1px; }
+.flow-c-ok { color: var(--accent); stroke-width: 2.5; }
+
+/* Resting state, also for reduced motion: the end of the story. */
+.flow-r-pair, .flow-r-pub, .flow-r-link, .flow-r-pub2, .flow-r-ans1, .flow-r-ans2, .flow-r-pubstored,
+.flow-r-stored, .flow-r-lock-y, .flow-r-lock-s, .flow-r-plain-s { opacity: 0; }
+.flow-c-pub, .flow-c-link, .flow-c-pub2, .flow-c-ct1, .flow-c-ct2, .flow-c-m1, .flow-c-m2,
+.flow-c-code, .flow-c-ok { opacity: 0; }
+
+.flow-r-pair { animation: gr-pair var(--cycle) linear infinite; }
+.flow-r-pub { animation: gr-pub var(--cycle) linear infinite; }
+.flow-r-pubstored { animation: gr-pubstored var(--cycle) linear infinite; }
+.flow-r-link { animation: gr-link var(--cycle) linear infinite; }
+.flow-r-pub2 { animation: gr-pub2 var(--cycle) linear infinite; }
+.flow-r-plain-s { animation: gr-plain-s var(--cycle) linear infinite; }
+.flow-r-lock-s { animation: gr-lock-s var(--cycle) linear infinite; }
+.flow-r-ans1 { animation: gr-ans1 var(--cycle) linear infinite; }
+.flow-r-stored { animation: gr-stored var(--cycle) linear infinite; }
+.flow-r-ans2 { animation: gr-ans2 var(--cycle) linear infinite; }
+.flow-r-wiped { animation: gr-wiped var(--cycle) linear infinite; }
+.flow-r-lock-y { animation: gr-lock-y var(--cycle) linear infinite; }
+.flow-r-plain { animation: gr-plain var(--cycle) linear infinite; }
+[data-flow="request"] .flow-ch1 { animation: gr-ch1 var(--cycle) linear infinite; }
+[data-flow="request"] .flow-ch2 { animation: gr-ch2 var(--cycle) linear infinite; }
+[data-flow="request"] .flow-ch3 { animation: gr-ch3 var(--cycle) linear infinite; }
+
+@keyframes gr-pair { 0%, 2% { opacity: 0; } 5%, 76% { opacity: 1; } 80%, 100% { opacity: 0; } }
+@keyframes gr-pub {
+  0%, 5% { opacity: 0; transform: translate(0, 0); }
+  7% { opacity: 1; transform: translate(0, 0); }
+  14% { opacity: 1; transform: translate(176px, -54px); }
+  15%, 100% { opacity: 0; transform: translate(176px, -54px); }
+}
+@keyframes gr-pubstored { 0%, 14% { opacity: 0; } 15%, 52% { opacity: 1; } 54%, 100% { opacity: 0; } }
+@keyframes gr-link {
+  0%, 16% { opacity: 0; transform: translate(0, 0); }
+  18% { opacity: 1; transform: translate(0, 0); }
+  21% { opacity: 1; transform: translate(0, 44px); }
+  31% { opacity: 1; transform: translate(266px, 44px); }
+  34% { opacity: 1; transform: translate(266px, -12px); }
+  36%, 100% { opacity: 0; transform: translate(266px, -12px); }
+}
+@keyframes gr-ch1 { 0%, 21% { color: var(--line-strong); } 23%, 27% { color: var(--accent); } 29%, 100% { color: var(--line-strong); } }
+@keyframes gr-ch2 { 0%, 24% { color: var(--line-strong); } 26%, 30% { color: var(--accent); } 32%, 100% { color: var(--line-strong); } }
+@keyframes gr-ch3 { 0%, 27% { color: var(--line-strong); } 29%, 33% { color: var(--accent); } 35%, 100% { color: var(--line-strong); } }
+@keyframes gr-pub2 {
+  0%, 37% { opacity: 0; transform: translate(0, 0); }
+  38% { opacity: 1; transform: translate(0, 0); }
+  44% { opacity: 1; transform: translate(176px, 61px); }
+  46%, 100% { opacity: 0; transform: translate(176px, 61px); }
+}
+@keyframes gr-plain-s { 0%, 44% { opacity: 0; } 46%, 48% { opacity: 1; } 50%, 96% { opacity: 0.18; } 100% { opacity: 0; } }
+@keyframes gr-lock-s { 0%, 48% { opacity: 0; } 50%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes gr-ans1 {
+  0%, 50% { opacity: 0; transform: translate(0, 0); }
+  51% { opacity: 1; transform: translate(0, 0); }
+  57% { opacity: 1; transform: translate(-120px, -36px); }
+  58%, 100% { opacity: 0; transform: translate(-120px, -36px); }
+}
+@keyframes gr-stored { 0%, 56% { opacity: 0; } 57%, 61% { opacity: 1; } 62%, 100% { opacity: 0; } }
+@keyframes gr-ans2 {
+  0%, 60% { opacity: 0; transform: translate(0, 0); }
+  61% { opacity: 1; transform: translate(0, 0); }
+  76% { opacity: 1; transform: translate(-176px, 60px); }
+  78%, 100% { opacity: 0; transform: translate(-176px, 60px); }
+}
+@keyframes gr-wiped { 0%, 62% { opacity: 0; } 65%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes gr-lock-y { 0%, 76% { opacity: 0; } 78%, 83% { opacity: 1; } 87%, 100% { opacity: 0; } }
+@keyframes gr-plain { 0%, 83% { opacity: 0; } 87%, 96% { opacity: 1; } 100% { opacity: 0; } }
+
+.flow-c-pub { animation: gc-pub var(--cycle) linear infinite; }
+.flow-c-link { animation: gc-link var(--cycle) linear infinite; }
+.flow-c-pub2 { animation: gc-pub2 var(--cycle) linear infinite; }
+.flow-c-ct1 { animation: gc-ct1 var(--cycle) linear infinite; }
+.flow-c-ct2 { animation: gc-ct2 var(--cycle) linear infinite; }
+.flow-c-sk-a, .flow-c-sk-b { animation: gc-sk var(--cycle) linear infinite; }
+.flow-c-code { animation: gc-code var(--cycle) linear infinite; }
+.flow-c-ok { animation: gc-ok var(--cycle) linear infinite; }
+.flow-c-m1 { animation: gc-m1 var(--cycle) linear infinite; }
+.flow-c-m2 { animation: gc-m2 var(--cycle) linear infinite; }
+.flow-c-wiped { animation: gc-wiped var(--cycle) linear infinite; }
+[data-flow="chat"] .flow-ch1 { animation: gc-ch1 var(--cycle) linear infinite; }
+[data-flow="chat"] .flow-ch2 { animation: gc-ch2 var(--cycle) linear infinite; }
+[data-flow="chat"] .flow-ch3 { animation: gc-ch3 var(--cycle) linear infinite; }
+
+@keyframes gc-pub {
+  0%, 1% { opacity: 0; transform: translate(0, 0); }
+  2% { opacity: 1; transform: translate(0, 0); }
+  7% { opacity: 1; transform: translate(176px, -54px); }
+  8%, 100% { opacity: 0; transform: translate(176px, -54px); }
+}
+@keyframes gc-link {
+  0%, 6% { opacity: 0; transform: translate(0, 0); }
+  7% { opacity: 1; transform: translate(0, 0); }
+  8% { opacity: 1; transform: translate(0, 44px); }
+  13% { opacity: 1; transform: translate(266px, 44px); }
+  14% { opacity: 1; transform: translate(266px, -12px); }
+  15%, 100% { opacity: 0; transform: translate(266px, -12px); }
+}
+@keyframes gc-ch1 { 0%, 8% { color: var(--line-strong); } 9%, 10% { color: var(--accent); } 11%, 100% { color: var(--line-strong); } }
+@keyframes gc-ch2 { 0%, 9% { color: var(--line-strong); } 10%, 11% { color: var(--accent); } 12%, 100% { color: var(--line-strong); } }
+@keyframes gc-ch3 { 0%, 10% { color: var(--line-strong); } 11%, 12% { color: var(--accent); } 13%, 100% { color: var(--line-strong); } }
+@keyframes gc-pub2 {
+  0%, 16% { opacity: 0; transform: translate(0, 0); }
+  17% { opacity: 1; transform: translate(0, 0); }
+  22% { opacity: 1; transform: translate(176px, 61px); }
+  23%, 100% { opacity: 0; transform: translate(176px, 61px); }
+}
+@keyframes gc-ct1 {
+  0%, 23% { opacity: 0; transform: translate(0, 0); }
+  24% { opacity: 1; transform: translate(0, 0); }
+  28% { opacity: 1; transform: translate(-120px, -36px); }
+  29%, 100% { opacity: 0; transform: translate(-120px, -36px); }
+}
+@keyframes gc-ct2 {
+  0%, 28% { opacity: 0; transform: translate(0, 0); }
+  29% { opacity: 1; transform: translate(0, 0); }
+  34% { opacity: 1; transform: translate(-176px, 60px); }
+  35%, 100% { opacity: 0; transform: translate(-176px, 60px); }
+}
+@keyframes gc-sk { 0%, 34% { opacity: 0; } 36%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes gc-code { 0%, 38% { opacity: 0; } 40%, 58% { opacity: 1; } 60%, 100% { opacity: 0; } }
+@keyframes gc-ok { 0%, 48% { opacity: 0; } 50%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes gc-m1 {
+  0%, 60% { opacity: 0; transform: translate(0, 0); }
+  61% { opacity: 1; transform: translate(0, 0); }
+  66% { opacity: 1; transform: translate(126px, -36px); }
+  68% { opacity: 1; transform: translate(126px, -36px); }
+  73% { opacity: 1; transform: translate(256px, 0); }
+  74%, 100% { opacity: 0; transform: translate(256px, 0); }
+}
+@keyframes gc-m2 {
+  0%, 75% { opacity: 0; transform: translate(0, 0); }
+  76% { opacity: 1; transform: translate(0, 0); }
+  81% { opacity: 1; transform: translate(-130px, -36px); }
+  83% { opacity: 1; transform: translate(-130px, -36px); }
+  88% { opacity: 1; transform: translate(-256px, 0); }
+  89%, 100% { opacity: 0; transform: translate(-256px, 0); }
+}
+@keyframes gc-wiped { 0%, 89% { opacity: 0; } 91%, 96% { opacity: 1; } 100% { opacity: 0; } }
+
 /* What to rely on, and where to read more. */
 
 .trust { margin-top: 28px; }

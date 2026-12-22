@@ -197,6 +197,26 @@ function selectTab(name) {
     refreshSent();
     refreshStatuses();
   }
+  showFlow(name);
+}
+
+/**
+ * The drawing under the tool follows the tab: one for sending, one for a
+ * request, one for the chat. The status tab is a list of what happened, it
+ * has no drawing.
+ */
+function showFlow(name) {
+  const how = $('how');
+  how.hidden = name === 'status';
+  if (how.hidden) return;
+  const prefix = { send: 'how', request: 'how.r', chat: 'how.c' }[name];
+  for (const node of how.querySelectorAll('[data-flow]')) node.hidden = node.dataset.flow !== name;
+  for (const part of ['title', 'sub']) {
+    const node = how.querySelector(`[data-how="${part}"]`);
+    node.dataset.i18n = `${prefix}.${part}`;
+    node.textContent = t(node.dataset.i18n);
+  }
+  if (how.open) restartHow();
 }
 
 /** Shows the status tab, for example from the link under a fresh result. */
@@ -221,17 +241,19 @@ function renderStatusTab() {
  * The drawing under the tool sits in a closed <details>. Its CSS animation only
  * runs while it is open; opening starts it from the beginning.
  */
+function restartHow() {
+  const how = $('how');
+  how.classList.remove('paused');
+  $('how-pause').textContent = t('how.pause');
+  for (const node of how.querySelectorAll('.flow svg *')) {
+    for (const animation of node.getAnimations?.() ?? []) animation.currentTime = 0;
+  }
+}
+
 function setupHowTo() {
   const how = $('how');
-  const restart = () => {
-    how.classList.remove('paused');
-    $('how-pause').textContent = t('how.pause');
-    for (const node of how.querySelectorAll('.flow svg *')) {
-      for (const animation of node.getAnimations?.() ?? []) animation.currentTime = 0;
-    }
-  };
-  how.addEventListener('toggle', () => { if (how.open) restart(); });
-  $('how-replay').addEventListener('click', restart);
+  how.addEventListener('toggle', () => { if (how.open) restartHow(); });
+  $('how-replay').addEventListener('click', restartHow);
   $('how-pause').addEventListener('click', () => {
     const paused = how.classList.toggle('paused');
     $('how-pause').textContent = t(paused ? 'how.resume' : 'how.pause');
