@@ -178,15 +178,26 @@ function writeAtomic(path, text) {
   try {
     chmodSync(temp, 0o600);
   } catch { /* not supported on this file system */ }
-  try {
-    renameSync(temp, path);
-  } catch (error) {
-    try { unlinkSync(temp); } catch { /* already gone */ }
-    throw error;
+  // Windows refuses to replace a file that another process is reading right
+  // now (EPERM, EACCES, EBUSY). That clears within milliseconds: try again.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(temp, path);
+      return;
+    } catch (error) {
+      if (['EPERM', 'EACCES', 'EBUSY'].includes(error.code) && attempt < 40) {
+        sleep(Math.min(100, 5 * (attempt + 1)));
+        continue;
+      }
+      try { unlinkSync(temp); } catch { /* already gone */ }
+      throw error;
+    }
   }
 }
 
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
 const STALE_MS = 30_000;
 
 /** A lock file next to the state, so two ghostdrop runs cannot overwrite each other. */
