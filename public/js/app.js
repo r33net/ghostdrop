@@ -72,13 +72,15 @@ function showMessage(node, text) {
 }
 
 async function busy(button, busyKey, work) {
+  // A button with an icon keeps its text in a child with data-i18n.
+  const label = button.dataset.i18n ? button : button.querySelector('[data-i18n]');
   button.disabled = true;
-  button.textContent = t(busyKey);
+  label.textContent = t(busyKey);
   try {
     return await work();
   } finally {
     button.disabled = false;
-    button.textContent = t(button.dataset.i18n);
+    label.textContent = t(label.dataset.i18n);
   }
 }
 
@@ -208,8 +210,29 @@ function renderStatusTab() {
   $('status-count').setAttribute('aria-label', plural('status.answers', waiting));
 }
 
+/**
+ * The drawing under the tool sits in a closed <details>. Its CSS animation only
+ * runs while it is open; opening starts it from the beginning.
+ */
+function setupHowTo() {
+  const how = $('how');
+  const restart = () => {
+    how.classList.remove('paused');
+    $('how-pause').textContent = t('how.pause');
+    for (const node of how.querySelectorAll('.flow svg *')) {
+      for (const animation of node.getAnimations?.() ?? []) animation.currentTime = 0;
+    }
+  };
+  how.addEventListener('toggle', () => { if (how.open) restart(); });
+  $('how-replay').addEventListener('click', restart);
+  $('how-pause').addEventListener('click', () => {
+    const paused = how.classList.toggle('paused');
+    $('how-pause').textContent = t(paused ? 'how.resume' : 'how.pause');
+  });
+}
+
 function passwordMode() {
-  return document.querySelector('input[name="send-pw"]:checked').value;
+  return $('send-pw').value;
 }
 
 function renderPasswordMode() {
@@ -366,6 +389,7 @@ async function onSend(event) {
   }
   $('send-text').value = '';
   $('send-label').value = '';
+  $('send-note').open = false;
   $('send-password').value = '';
   renderCount($('send-text'), $('send-count'));
   renderSendResult();
@@ -1165,7 +1189,8 @@ function init() {
   for (const button of document.querySelectorAll('[data-goto-status]')) button.addEventListener('click', gotoStatus);
   $('send-form').addEventListener('submit', onSend);
   $('send-text').addEventListener('input', () => renderCount($('send-text'), $('send-count')));
-  for (const radio of document.querySelectorAll('input[name="send-pw"]')) radio.addEventListener('change', renderPasswordMode);
+  $('send-pw').addEventListener('change', renderPasswordMode);
+  setupHowTo();
   $('sent-refresh').addEventListener('click', refreshSent);
   $('send-again').addEventListener('click', () => {
     lastSend = null;
