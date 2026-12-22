@@ -473,6 +473,11 @@ form .notice { margin: 8px 0 12px; }
 .flow-c-code { fill: var(--accent); stroke: none; font: 600 14px var(--mono); text-anchor: middle; letter-spacing: 1px; }
 .flow-c-ok { color: var(--accent); stroke-width: 2.5; }
 
+/* The request and the chat move more parts than the send flow, so their
+   loops are longer: every part travels at about the same speed. */
+.flow[data-flow="request"] { --cycle: 28s; }
+.flow[data-flow="chat"] { --cycle: 40s; }
+
 /* Resting state, also for reduced motion: the end of the story. */
 .flow-r-pair, .flow-r-pub, .flow-r-link, .flow-r-pub2, .flow-r-ans1, .flow-r-ans2, .flow-r-pubstored,
 .flow-r-stored, .flow-r-lock-y, .flow-r-lock-s, .flow-r-plain-s { opacity: 0; }
@@ -516,9 +521,9 @@ form .notice { margin: 8px 0 12px; }
 @keyframes gr-ch2 { 0%, 24% { color: var(--line-strong); } 26%, 30% { color: var(--accent); } 32%, 100% { color: var(--line-strong); } }
 @keyframes gr-ch3 { 0%, 27% { color: var(--line-strong); } 29%, 33% { color: var(--accent); } 35%, 100% { color: var(--line-strong); } }
 @keyframes gr-pub2 {
-  0%, 37% { opacity: 0; transform: translate(0, 0); }
-  38% { opacity: 1; transform: translate(0, 0); }
-  44% { opacity: 1; transform: translate(176px, 61px); }
+  0%, 36% { opacity: 0; transform: translate(0, 0); }
+  37% { opacity: 1; transform: translate(0, 0); }
+  45% { opacity: 1; transform: translate(176px, 61px); }
   46%, 100% { opacity: 0; transform: translate(176px, 61px); }
 }
 @keyframes gr-plain-s { 0%, 44% { opacity: 0; } 46%, 48% { opacity: 1; } 50%, 96% { opacity: 0.18; } 100% { opacity: 0; } }
@@ -558,20 +563,20 @@ form .notice { margin: 8px 0 12px; }
 @keyframes gc-pub {
   0%, 1% { opacity: 0; transform: translate(0, 0); }
   2% { opacity: 1; transform: translate(0, 0); }
-  7% { opacity: 1; transform: translate(176px, -54px); }
-  8%, 100% { opacity: 0; transform: translate(176px, -54px); }
+  5% { opacity: 1; transform: translate(176px, -54px); }
+  6%, 100% { opacity: 0; transform: translate(176px, -54px); }
 }
 @keyframes gc-link {
-  0%, 6% { opacity: 0; transform: translate(0, 0); }
-  7% { opacity: 1; transform: translate(0, 0); }
-  8% { opacity: 1; transform: translate(0, 44px); }
-  13% { opacity: 1; transform: translate(266px, 44px); }
-  14% { opacity: 1; transform: translate(266px, -12px); }
-  15%, 100% { opacity: 0; transform: translate(266px, -12px); }
+  0%, 5% { opacity: 0; transform: translate(0, 0); }
+  6% { opacity: 1; transform: translate(0, 0); }
+  7% { opacity: 1; transform: translate(0, 44px); }
+  14% { opacity: 1; transform: translate(266px, 44px); }
+  15% { opacity: 1; transform: translate(266px, -12px); }
+  16%, 100% { opacity: 0; transform: translate(266px, -12px); }
 }
-@keyframes gc-ch1 { 0%, 8% { color: var(--line-strong); } 9%, 10% { color: var(--accent); } 11%, 100% { color: var(--line-strong); } }
-@keyframes gc-ch2 { 0%, 9% { color: var(--line-strong); } 10%, 11% { color: var(--accent); } 12%, 100% { color: var(--line-strong); } }
-@keyframes gc-ch3 { 0%, 10% { color: var(--line-strong); } 11%, 12% { color: var(--accent); } 13%, 100% { color: var(--line-strong); } }
+@keyframes gc-ch1 { 0%, 8% { color: var(--line-strong); } 9%, 11% { color: var(--accent); } 12%, 100% { color: var(--line-strong); } }
+@keyframes gc-ch2 { 0%, 10% { color: var(--line-strong); } 11%, 13% { color: var(--accent); } 14%, 100% { color: var(--line-strong); } }
+@keyframes gc-ch3 { 0%, 12% { color: var(--line-strong); } 13%, 15% { color: var(--accent); } 16%, 100% { color: var(--line-strong); } }
 @keyframes gc-pub2 {
   0%, 16% { opacity: 0; transform: translate(0, 0); }
   17% { opacity: 1; transform: translate(0, 0); }
