@@ -175,6 +175,21 @@ describe('chat', () => {
     await assert.rejects(c.sealChat(a, c.CHAT_TEXT, 'x'.repeat(c.MAX_CHAT_BYTES + 1)), { code: 'too-long' });
   });
 
+  test('side A takes the values of B only once', () => {
+    const a = c.newChat();
+    const b = c.joinChat(a.publicKey, a.commit, a.fingerprint);
+    c.acceptChat(a, b.cipherText, b.nonce);
+    const secret = Buffer.from(a.sharedSecret).toString('hex');
+    // The answer to chat.reveal got lost: the same values again change nothing.
+    c.acceptChat(a, b.cipherText, b.nonce);
+    assert.equal(Buffer.from(a.sharedSecret).toString('hex'), secret);
+    // The server knows A's nonce now and could search for a matching code.
+    const other = c.joinChat(a.publicKey, a.commit, a.fingerprint);
+    assert.throws(() => c.acceptChat(a, other.cipherText, other.nonce), { code: 'commit' });
+    assert.throws(() => c.acceptChat(a, b.cipherText, other.nonce), { code: 'commit' });
+    assert.equal(Buffer.from(a.sharedSecret).toString('hex'), secret);
+  });
+
   test('a swapped key or a broken commitment is refused', () => {
     const a = c.newChat();
     assert.throws(() => c.joinChat(c.newChat().publicKey, a.commit, a.fingerprint), { code: 'fingerprint' });

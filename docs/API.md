@@ -360,7 +360,9 @@ link before joining.
 ```
 
 `status` is `waiting` until B has joined, then `joined`. A gets `ciphertext`
-and `nonce` (= `nB`) once B has joined. B gets `nonce` (= `nA`) once A has
+and `nonce` (= `nB`) once B has joined. A must take the first pair as final:
+if a later poll brings other values, A ends the chat. Otherwise a server that
+has seen `nA` could search for values with the same check code. B gets `nonce` (= `nA`) once A has
 called `chat.reveal`. `messages` lists the other side's messages above `ack`;
 the server deletes those up to `ack`. `quiet_left` appears once B has joined:
 seconds until the quiet limit ends the chat. The page shows a countdown in

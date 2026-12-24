@@ -370,8 +370,17 @@ export function joinChat(publicKeyB64, commitB64, expectedFingerprint) {
   };
 }
 
-/** Side A: the shared secret from B's ciphertext. */
+/**
+ * Side A: the shared secret from B's ciphertext. The first values are final:
+ * A reveals its nonce right after, and a server that could hand in other
+ * values then would search until the check code matches. The same values
+ * again are fine (the answer to chat.reveal got lost).
+ */
 export function acceptChat(chat, cipherTextB64, peerNonceB64) {
+  if (chat.cipherText !== undefined) {
+    if (chat.cipherText !== cipherTextB64 || chat.peerNonce !== peerNonceB64) throw new CryptoError('commit');
+    return chat;
+  }
   const cipherText = fromB64u(cipherTextB64);
   if (cipherText.length !== KEM_CIPHERTEXT_LEN || fromB64u(peerNonceB64).length !== NONCE_LEN) {
     throw new CryptoError('corrupt');
