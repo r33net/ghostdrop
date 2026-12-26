@@ -22,7 +22,7 @@ test('G3: the newest version takes the floating tags', () => {
   assert.deepEqual(versionOf('v0.4.2', ['v0.4.0', 'v0.4.1']), { version: '0.4.2', tags: '0.4.2 0.4 latest', npm_tag: 'latest' });
 });
 test('G3: a rerun of 0.4.1 after 0.4.2 keeps 0.4 and latest on 0.4.2', () => {
-  assert.deepEqual(versionOf('v0.4.1', ['v0.4.0', 'v0.4.1', 'v0.4.2']), { version: '0.4.1', tags: '0.4.1', npm_tag: 'maint-0.4' });
+  assert.deepEqual(versionOf('v0.4.1', ['v0.4.0', 'v0.4.1', 'v0.4.2']), { version: '0.4.1', tags: '0.4.1', npm_tag: 'old-0.4.1' });
 });
 test('G3: a fix for an older series moves only its own series tag', () => {
   assert.deepEqual(versionOf('v0.3.9', ['v0.3.8', 'v0.4.2']), { version: '0.3.9', tags: '0.3.9 0.3', npm_tag: 'maint-0.3' });
@@ -64,10 +64,10 @@ const E404 = { code: 1, err: 'npm error code E404\nnpm error 404 Not Found - GET
 const NETZ = { code: 1, err: 'npm error code ECONNRESET\nnpm error network aborted\n' };
 const LIMIT = { code: 1, err: 'npm error code E429\nnpm error 429 Too Many Requests\n' };
 
-test('G2: a package that really is missing is skipped with a warning', () => {
+test('G2: a registry that does not know the package fails the release instead of skipping npm', () => {
   const r = npm([E404]);
-  assert.equal(r.status, 0);
-  assert.match(r.stdout, /not on npm yet/);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /does not know ghostdrop-cli/);
   assert.equal(r.published, null);
 });
 test('G2: a network error is retried and then fails the release', () => {
@@ -124,7 +124,7 @@ test('GD-15: 0.4.1 started first but finishing after 0.4.2 does not take latest 
   assert.equal(versionOf('v0.4.1', ['v0.4.0']).tags, '0.4.1 0.4 latest');
   // … but 0.4.2 was released while 0.4.1 was still building.
   const late = floating('0.4.1', ['v0.4.0', 'v0.4.1', 'v0.4.2']);
-  assert.deepEqual(late.out, { floating: '', npm_tag: 'maint-0.4' });
+  assert.deepEqual(late.out, { floating: '', npm_tag: 'old-0.4.1' });
   assert.deepEqual(late.log, []);
   const newest = floating('0.4.2', ['v0.4.0', 'v0.4.1', 'v0.4.2']);
   assert.deepEqual(newest.out, { floating: '0.4 latest', npm_tag: 'latest' });

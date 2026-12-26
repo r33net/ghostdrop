@@ -29,8 +29,9 @@ published() {
 
 package=$(published ghostdrop-cli)
 if [ "$package" = no ]; then
-    echo "::warning::ghostdrop-cli is not on npm yet. Publish the first version by hand, then add this workflow as trusted publisher."
-    exit 0
+    # The package exists, so this is a hiccup of the registry.
+    echo "::error::npm does not know ghostdrop-cli right now. Run the release again." >&2
+    exit 1
 fi
 # Running the release again must not fail on a version that is out already.
 # Assigned first: a failure inside [ ... ] would not stop the script.
