@@ -594,7 +594,9 @@ export function initLang() {
   } catch { /* storage blocked */ }
   const fromUrl = new URLSearchParams(location.search).get('lang');
   const wanted = fromUrl || stored || (navigator.language || 'en').slice(0, 2);
-  lang = texts[wanted] ? wanted : 'en';
+  // hasOwn, so ?lang=constructor does not match an inherited object member and
+  // leave the page without texts.
+  lang = wanted && Object.hasOwn(texts, wanted) ? wanted : 'en';
   return lang;
 }
 
@@ -603,7 +605,7 @@ export function getLang() {
 }
 
 export function setLang(next) {
-  if (!texts[next]) return;
+  if (!Object.hasOwn(texts, next)) return;
   lang = next;
   try {
     localStorage.setItem(STORAGE_KEY, next);

@@ -5,8 +5,8 @@
 
 declare(strict_types=1);
 
-const GD_ID_RE = '/^[A-Za-z0-9_-]{22}$/';
-const GD_B64U_RE = '/^[A-Za-z0-9_-]+$/';
+const GD_ID_RE = '/^[A-Za-z0-9_-]{22}$/D';
+const GD_B64U_RE = '/^[A-Za-z0-9_-]+$/D';
 const GD_PUBLIC_KEY_BYTES = 1216;      // X-Wing public key
 const GD_SECRET_BLOB_MIN = 380;        // base64url characters
 const GD_ANSWER_BLOB_MIN = 1870;
@@ -20,6 +20,7 @@ const GD_CHAT_LIFE = 14400;            // a chat ends after four hours at the la
 const GD_CHAT_QUEUE = 100;             // undelivered messages per side
 const GD_CHAT_QUIET = 600;             // ten minutes without a message end the chat
 const GD_CHAT_RATE = 30;               // messages per side and minute
+const GD_CHAT_POLL_RATE = 120;         // polls per side and minute (every ~0.5 s)
 const GD_CHAT_BYTES = 2000000;         // base64url characters per chat, both sides together
 
 function gd_config(): array
@@ -90,6 +91,19 @@ function gd_dir(string $name): string
     return $dir;
 }
 
+/** Lists the files in a folder. Uses scandir, so a data_dir with glob
+ *  metacharacters like [ ] in its path is handled correctly. */
+function gd_scandir(string $dir): array
+{
+    $files = [];
+    foreach (@scandir($dir) ?: [] as $name) {
+        if ($name !== '.' && $name !== '..') {
+            $files[] = $dir . '/' . $name;
+        }
+    }
+    return $files;
+}
+
 function gd_b64u(string $bytes): string
 {
     return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
@@ -101,7 +115,13 @@ function gd_b64u_decode(string $text): ?string
         return null;
     }
     $bytes = base64_decode(strtr($text, '-_', '+/'), true);
-    return $bytes === false ? null : $bytes;
+    // Reject a non-canonical encoding (wrong length or non-zero padding bits):
+    // it decodes but re-encodes to a different string, so a byte comparison of
+    // the stored hash would never match it again.
+    if ($bytes === false || gd_b64u($bytes) !== $text) {
+        return null;
+    }
+    return $bytes;
 }
 
 function gd_new_id(): string
@@ -330,11 +350,12 @@ function gd_sweep(): int
     $removed = 0;
     $now = time();
     foreach (['secrets', 'requests', 'answers', 'receipts', 'chats'] as $kind) {
-        foreach (glob(gd_dir($kind) . '/*') ?: [] as $file) {
+        foreach (gd_scandir(gd_dir($kind)) as $file) {
             $name = basename($file);
             if (!preg_match('/^([A-Za-z0-9_-]{22})\.json$/', $name, $match)) {
                 // Temporary files of a write and .taken files of older versions.
-                if (filemtime($file) < $now - 60) {
+                $mtime = @filemtime($file);
+                if ($mtime !== false && $mtime < $now - 60) {
                     $removed += (int) @unlink($file);
                 }
                 continue;
@@ -343,19 +364,25 @@ function gd_sweep(): int
             if ($lock === null) {
                 continue;
             }
-            $record = json_decode((string) @file_get_contents($file), true);
-            $dead = $kind === 'chats'
-                ? !is_array($record) || !gd_chat_alive($record, $now)
-                : !is_array($record) || ($record['exp'] ?? 0) < $now;
-            if ($dead) {
-                $removed += (int) @unlink($file);
+            $raw = @file_get_contents($file);
+            // A read that failed (permissions, a race with another request) is
+            // not an empty or broken record: leave the file for a later run.
+            if ($raw !== false) {
+                $record = json_decode($raw, true);
+                $dead = $kind === 'chats'
+                    ? !is_array($record) || !gd_chat_alive($record, $now)
+                    : !is_array($record) || ($record['exp'] ?? 0) < $now;
+                if ($dead) {
+                    $removed += (int) @unlink($file);
+                }
             }
             gd_unlock($lock);
         }
     }
     foreach (['pow' => GD_POW_MAX_AGE + 60, 'rate' => 7200] as $kind => $age) {
-        foreach (glob(gd_dir($kind) . '/*') ?: [] as $file) {
-            if (filemtime($file) < $now - $age) {
+        foreach (gd_scandir(gd_dir($kind)) as $file) {
+            $mtime = @filemtime($file);
+            if ($mtime !== false && $mtime < $now - $age) {
                 $removed += (int) @unlink($file);
             }
         }
@@ -374,18 +401,35 @@ function gd_server_key(): string
         return $key;
     }
     $key = random_bytes(32);
-    $handle = @fopen($file, 'x');
+    // Write to a temporary file and move it into place, so a crash or a full
+    // disk never leaves a short server.key that would break every later request.
+    $temp = $file . '.' . bin2hex(random_bytes(8)) . '.tmp';
+    $handle = @fopen($temp, 'x');
     if ($handle === false) {
-        // Another request created it in the meantime.
+        // Another request is creating it, or it already exists.
         $existing = @file_get_contents($file);
-        if ($existing === false || strlen($existing) !== 32) {
-            gd_fail(500, 'storage');
+        if ($existing !== false && strlen($existing) === 32) {
+            return $existing;
         }
-        return $existing;
+        gd_fail(500, 'storage');
     }
-    fwrite($handle, $key);
-    fclose($handle);
-    @chmod($file, 0600);
+    $written = @fwrite($handle, $key);
+    $flushed = @fflush($handle);
+    @chmod($temp, 0600);
+    if (!@fclose($handle) || $written !== 32 || !$flushed) {
+        @unlink($temp);
+        gd_fail(500, 'storage');
+    }
+    // link() does not overwrite: if another request won the race, use its key.
+    if (!@link($temp, $file)) {
+        @unlink($temp);
+        $existing = @file_get_contents($file);
+        if ($existing !== false && strlen($existing) === 32) {
+            return $existing;
+        }
+        gd_fail(500, 'storage');
+    }
+    @unlink($temp);
     return $key;
 }
 
@@ -393,9 +437,35 @@ function gd_client_ip(): string
 {
     $header = gd_config()['ip_header'];
     if (is_string($header) && !empty($_SERVER[$header])) {
-        return trim(explode(',', $_SERVER[$header])[0]);
+        // A proxy that appends (nginx $proxy_add_x_forwarded_for) puts the real
+        // address last, so count from the right. ip_header_hops is the number of
+        // own proxies; a wrong value or a bad entry falls back to REMOTE_ADDR.
+        $parts = array_map('trim', explode(',', $_SERVER[$header]));
+        $hops = max(1, (int) (gd_config()['ip_header_hops'] ?? 1));
+        $ip = $parts[count($parts) - $hops] ?? '';
+        if (filter_var($ip, FILTER_VALIDATE_IP) !== false) {
+            return $ip;
+        }
+        return $_SERVER['REMOTE_ADDR'] ?? '';
     }
     return $_SERVER['REMOTE_ADDR'] ?? '';
+}
+
+/**
+ * The address a client is counted under: an IPv6 address is cut to its /64,
+ * so a single connection cannot get a fresh counter from each address of its
+ * prefix. IPv4-mapped addresses count as IPv4.
+ */
+function gd_client_net(string $ip): string
+{
+    $bin = @inet_pton($ip);
+    if ($bin === false || strlen($bin) !== 16) {
+        return $ip;
+    }
+    if (str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff")) {
+        return (string) inet_ntop(substr($bin, 12));
+    }
+    return bin2hex(substr($bin, 0, 8)) . '/64';
 }
 
 /**
@@ -409,7 +479,7 @@ function gd_rate_limit(string $class): void
         return;
     }
     $hour = intdiv(time(), 3600);
-    $name = hash_hmac('sha256', $class . '|' . $hour . '|' . gd_client_ip(), gd_server_key());
+    $name = hash_hmac('sha256', $class . '|' . $hour . '|' . gd_client_net(gd_client_ip()), gd_server_key());
     $handle = @fopen(gd_dir('rate') . '/' . $name, 'c+');
     if ($handle === false) {
         return;
@@ -478,9 +548,12 @@ function gd_pow_verify(array $data): void
     if (gd_leading_zero_bits(hash('sha256', $challenge . ':' . $nonce, true)) < (int) $bits) {
         gd_fail(400, 'bad-pow');
     }
-    $used = @fopen(gd_dir('pow') . '/' . hash('sha256', $challenge), 'x');
+    $powFile = gd_dir('pow') . '/' . hash('sha256', $challenge);
+    $used = @fopen($powFile, 'x');
     if ($used === false) {
-        gd_fail(400, 'pow-used');
+        // The file is only there a second time if this challenge was used
+        // before; if it cannot be created for another reason, that is storage.
+        gd_fail(file_exists($powFile) ? 400 : 500, file_exists($powFile) ? 'pow-used' : 'storage');
     }
     fclose($used);
 }

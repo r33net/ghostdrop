@@ -82,8 +82,17 @@ export function toB64u(bytes) {
 }
 
 export function fromB64u(str) {
-  if (typeof str !== 'string' || !/^[A-Za-z0-9_-]*$/.test(str)) throw new CryptoError('corrupt');
-  const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+  // A string whose length is 1 (mod 4) is not valid base64: atob throws a
+  // DOMException. Treat every malformed input as the expected CryptoError.
+  if (typeof str !== 'string' || !/^[A-Za-z0-9_-]*$/.test(str) || str.length % 4 === 1) {
+    throw new CryptoError('corrupt');
+  }
+  let bin;
+  try {
+    bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+  } catch {
+    throw new CryptoError('corrupt');
+  }
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
@@ -106,8 +115,12 @@ function equal(a, b) {
   return diff === 0;
 }
 
+// The server reports this, so it is not trusted: cap it so a hostile value
+// cannot make the page try to read an enormous file into memory.
+export const MAX_TEXT_LIMIT = 2_900_000;
+
 export function setMaxTextBytes(bytes) {
-  if (Number.isInteger(bytes) && bytes > 0) MAX_TEXT_BYTES = bytes;
+  if (Number.isInteger(bytes) && bytes > 0) MAX_TEXT_BYTES = Math.min(bytes, MAX_TEXT_LIMIT);
 }
 
 // Blob sizes in base64url characters for texts up to maxText bytes: secret

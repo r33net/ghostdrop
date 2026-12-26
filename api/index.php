@@ -7,6 +7,7 @@
 //   GET  secret.status     does the secret still exist? does not consume it
 //   POST secret.take       return the secret and delete it
 //   POST secret.receipt    has the secret been fetched? for the sender
+//   POST secret.revoke     delete an unread secret early        (for the sender)
 //   POST request.create    store a public key                   (request mode)
 //   GET  request.get       does the request exist, its public key, was it answered
 //   POST request.answer    store the encrypted answer, works once
@@ -140,6 +141,13 @@ switch ($action) {
                 gd_fail(404, 'gone');
             }
             $receipt = gd_peek('receipts', $id);
+            // A revoke that was interrupted after marking the receipt but
+            // before deleting the secret leaves the secret readable: finish the
+            // deletion here instead of handing it out.
+            if ($receipt !== null && ($receipt['revoked'] ?? null) !== null) {
+                gd_delete('secrets', $id);
+                gd_fail(404, 'gone');
+            }
             $marked = false;
             if ($receipt !== null && $receipt['read'] === null) {
                 if (!gd_replace('receipts', $id, ['read' => time()] + $receipt)) {
@@ -200,6 +208,8 @@ switch ($action) {
                 gd_fail(403, 'token');
             }
             if (($receipt['revoked'] ?? null) !== null) {
+                // Make sure a secret left behind by an interrupted revoke is gone.
+                gd_delete('secrets', $id);
                 return ['status' => 'revoked', 'revoked_at' => $receipt['revoked']];
             }
             if ($receipt['read'] !== null) {
@@ -373,6 +383,10 @@ switch ($action) {
     case 'chat.poll':
         $id = gd_id($data);
         $ack = $data['ack'] ?? 0;
+        // Accept 1.0 like the Worker (Number.isInteger), not only 1.
+        if (is_float($ack) && $ack === floor($ack) && abs($ack) < 2 ** 53) {
+            $ack = (int) $ack;
+        }
         if (!is_int($ack) || $ack < 0) {
             gd_fail(400, 'bad-ack');
         }
@@ -385,6 +399,17 @@ switch ($action) {
             $before = count($chat['queue'][$peer]);
             $chat['queue'][$peer] = array_values(array_filter($chat['queue'][$peer], fn ($m) => $m['seq'] > $ack));
             $changed = $changed || count($chat['queue'][$peer]) !== $before;
+            // Polls are free of the per-client limit, so cap them per side and
+            // minute: unacknowledged messages must not be re-served without end,
+            // which would turn the chat into a relay for outgoing traffic.
+            $minute = intdiv($now, 60);
+            [$window, $count] = $chat['poll'][$side] ?? [0, 0];
+            $count = $window === $minute ? $count + 1 : 1;
+            $chat['poll'][$side] = [$minute, $count];
+            if ($count > GD_CHAT_POLL_RATE) {
+                header('Retry-After: ' . (60 - $now % 60));
+                return [['_slow' => true], $chat];
+            }
             $reply = ['status' => $chat['thb'] === null ? 'waiting' : 'joined', 'messages' => $chat['queue'][$peer]];
             if ($side === 'a' && $chat['thb'] !== null) {
                 $reply['ciphertext'] = $chat['ct'];
@@ -396,8 +421,11 @@ switch ($action) {
             if ($chat['thb'] !== null) {
                 $reply['quiet_left'] = $chat['last'] + GD_CHAT_QUIET - $now;
             }
-            return [$reply, $changed ? $chat : false];
+            return [$reply, $chat];
         });
+        if (isset($reply['_slow'])) {
+            gd_fail(429, 'slow-down');
+        }
         gd_send(200, $reply);
 
     case 'chat.reveal':
@@ -422,6 +450,9 @@ switch ($action) {
     case 'chat.send':
         $id = gd_id($data);
         $seq = $data['seq'] ?? null;
+        if (is_float($seq) && $seq === floor($seq) && abs($seq) < 2 ** 53) {
+            $seq = (int) $seq;
+        }
         if (!is_int($seq) || $seq < 1) {
             gd_fail(400, 'bad-seq');
         }

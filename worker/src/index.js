@@ -33,6 +33,7 @@ const CHAT_LIFE = 14400; // a chat ends after four hours at the latest
 const CHAT_QUEUE = 100; // undelivered messages per side
 const CHAT_QUIET = 600; // ten minutes without a message end the chat
 const CHAT_RATE = 30; // messages per side and minute
+const CHAT_POLL_RATE = 120; // polls per side and minute (every ~0.5 s)
 const CHAT_BYTES = 2000000; // base64url characters per chat, both sides together
 // Same formula as blobLimits() in public/js/crypto.js: padding to 256 bytes,
 // header with salt or X-Wing ciphertext (1120 bytes), IV, GCM tag, base64url.
@@ -82,7 +83,13 @@ class Fail extends Error {
 // ------------------------------------------------------------------ helpers
 
 function settings(env) {
-  const number = (value, fallback) => (value === undefined || value === '' ? fallback : Number(value));
+  // A bad value (a typo like "64KB" or "16bit") must not silently turn a limit
+  // off or on: fall back to the default instead of NaN.
+  const number = (value, fallback) => {
+    if (value === undefined || value === '') return fallback;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
   const list = (value) => String(value || '').split(',').map((item) => item.trim()).filter(Boolean);
   const ttl = list(env.TTL_OPTIONS).map(Number).filter((n) => Number.isInteger(n) && n > 0);
   const maxText = number(env.MAX_TEXT_BYTES, 65536);
@@ -243,10 +250,26 @@ async function serverKey(db) {
  * Counts requests per client and hour. The address is only kept as a keyed
  * hash that changes every hour, so the counters cannot be traced back.
  */
+/**
+ * The address a client is counted under: an IPv6 address is cut to its /64,
+ * so a single connection cannot get a fresh counter from each address of its
+ * prefix. IPv4-mapped addresses count as IPv4.
+ */
+function clientNet(ip) {
+  if (!ip.includes(':')) return ip;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const [head, tail] = ip.split('::').map((part) => (part ? part.split(':') : []));
+  const groups = tail
+    ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail]
+    : head;
+  return `${groups.slice(0, 4).map((group) => (parseInt(group, 16) || 0).toString(16)).join(':')}::/64`;
+}
+
 async function rateLimit(db, request, limit, name) {
   if (limit <= 0) return;
   const hour = Math.floor(now() / 3600);
-  const address = request.headers.get('CF-Connecting-IP') || '';
+  const address = clientNet(request.headers.get('CF-Connecting-IP') || '');
   const bucket = toB64u(await hmac(await serverKey(db), `${name}|${hour}|${address}`));
   const row = await db.prepare(
     'INSERT INTO rate (bucket, count, exp) VALUES (?1, 1, ?2) ON CONFLICT (bucket) DO UPDATE SET count = count + 1 RETURNING count',
@@ -302,7 +325,10 @@ async function chatSide(db, data, time) {
     await deleteChat(db, chat);
     throw new Fail(404, 'gone');
   }
-  const token = fromB64u(typeof data.token === 'string' ? data.token : '');
+  // A missing or mistyped token is a bad request, like the PHP backend, not a
+  // wrong token.
+  if (typeof data.token !== 'string' || data.token === '') throw new Fail(400, 'bad-token');
+  const token = fromB64u(data.token);
   const hash = token === null ? '' : toB64u(await sha256(token));
   if (equal(hash, row.tha)) return { row, side: 'a' };
   if (row.thb !== null && equal(hash, row.thb)) return { row, side: 'b' };
@@ -326,13 +352,19 @@ async function sweep(db) {
   const time = now();
   const results = await db.batch(
     ['secrets', 'receipts', 'requests', 'answers', 'pow_used', 'rate']
-      .map((table) => db.prepare(`DELETE FROM ${table} WHERE exp < ?1`).bind(time))
-      .concat([
-        db.prepare(`DELETE FROM chats WHERE NOT (${CHAT_ALIVE.replaceAll('?2', '?1')})`).bind(time),
-        db.prepare('DELETE FROM chat_messages WHERE chat NOT IN (SELECT id FROM chats)'),
-      ]),
+      .map((table) => db.prepare(`DELETE FROM ${table} WHERE exp < ?1`).bind(time)),
   );
-  return results.reduce((sum, result) => sum + result.meta.changes, 0);
+  // Chats in their own batch: if the chat migrations have not run yet (an old
+  // database), their failure must not stop the rest of the cleanup.
+  let chatRemoved = 0;
+  try {
+    const chats = await db.batch([
+      db.prepare(`DELETE FROM chats WHERE NOT (${CHAT_ALIVE.replaceAll('?2', '?1')})`).bind(time),
+      db.prepare('DELETE FROM chat_messages WHERE chat NOT IN (SELECT id FROM chats)'),
+    ]);
+    chatRemoved = chats.reduce((sum, result) => sum + result.meta.changes, 0);
+  } catch { /* chats table not present yet */ }
+  return results.reduce((sum, result) => sum + result.meta.changes, chatRemoved);
 }
 
 // ------------------------------------------------------------------ actions
@@ -494,11 +526,16 @@ async function handle(action, data, db, config) {
         db.prepare('DELETE FROM answers WHERE id = ?1 AND exp >= ?2 RETURNING blob').bind(request, time),
       ]);
       const answer = taken.results[0];
-      if (!answer) return [200, { status: 'pending', expires: row.exp }];
+      if (!answer) {
+        // No answer handed out. Say pending only if the request is still there;
+        // a parallel collect or cancel that removed it means gone.
+        const still = await db.prepare('SELECT 1 AS found FROM requests WHERE id = ?1 AND exp >= ?2').bind(request, time).first();
+        if (!still) throw new Fail(404, 'gone');
+        return [200, { status: 'pending', expires: row.exp }];
+      }
       return [200, { status: 'answered', blob: answer.blob }];
     }
 
-    default:
     case 'chat.open': {
       const publicKey = field(data, 'public_key', PUBLIC_KEY_BYTES);
       const commit = field(data, 'commit', 32);
@@ -536,16 +573,21 @@ async function handle(action, data, db, config) {
       if (!Number.isInteger(ack) || ack < 0) throw new Fail(400, 'bad-ack');
       const { row, side } = await chatSide(db, data, time);
       const peer = side === 'a' ? 'b' : 'a';
-      // Writing on every poll would cost a database write per second and
-      // side; every 5 seconds is plenty for the idle check.
-      const statements = [];
-      if (row[`seen_${side}`] <= time - 5) {
-        statements.push(db.prepare(`UPDATE chats SET seen_${side} = ?2 WHERE id = ?1`).bind(row.id, time));
-      }
+      // Polls are free of the per-client limit, so cap them per side and
+      // minute (CHAT_POLL_RATE): unacknowledged messages must not be re-served
+      // without end, which would turn the chat into a relay for outgoing
+      // traffic. The counter and the idle time go in one write.
+      const minute = Math.floor(time / 60);
+      const polls = row[`pwin_${side}`] === minute ? row[`pcnt_${side}`] + 1 : 1;
+      const statements = [
+        db.prepare(`UPDATE chats SET pwin_${side} = ?2, pcnt_${side} = ?3, seen_${side} = ?4 WHERE id = ?1`)
+          .bind(row.id, minute, polls, time),
+      ];
       if (ack > 0) {
         statements.push(db.prepare('DELETE FROM chat_messages WHERE chat = ?1 AND sender = ?2 AND seq <= ?3').bind(row.id, peer, ack));
       }
-      if (statements.length > 0) await db.batch(statements);
+      await db.batch(statements);
+      if (polls > CHAT_POLL_RATE) throw new Fail(429, 'slow-down', { 'Retry-After': String(60 - (time % 60)) });
       const { results } = await db.prepare('SELECT seq, blob FROM chat_messages WHERE chat = ?1 AND sender = ?2 ORDER BY seq')
         .bind(row.id, peer).all();
       const reply = { status: row.thb === null ? 'waiting' : 'joined', messages: results };
@@ -594,9 +636,12 @@ async function handle(action, data, db, config) {
       ]);
       if (stored.meta.changes === 0) {
         // Read the counter as it is now, not as it was before the batch.
-        const now = await db.prepare(`SELECT sent_${side} AS sent FROM chats WHERE id = ?1`).bind(row.id).first();
+        const current = await db.prepare(`SELECT sent_${side} AS sent FROM chats WHERE id = ?1`).bind(row.id).first();
+        // The chat ended between the load and the write: that is gone, not a
+        // numbering break (which the page would show as a tampering warning).
+        if (!current) throw new Fail(404, 'gone');
         // The same message again, after a lost reply or in parallel: it is stored already.
-        if (now && now.sent === seq) return [200, { ok: true }];
+        if (current.sent === seq) return [200, { ok: true }];
         throw new Fail(409, 'seq');
       }
       return [201, { ok: true }];
@@ -608,6 +653,7 @@ async function handle(action, data, db, config) {
       return [200, { ok: true }];
     }
 
+    default:
       throw new Fail(404, 'unknown-action');
   }
 }
@@ -649,7 +695,8 @@ async function api(request, env) {
 
     const url = new URL(request.url);
     const action = url.searchParams.get('a') || '';
-    if (!(action in ROUTES)) throw new Fail(404, 'unknown-action');
+    // hasOwn, so an inherited name like "constructor" is not a route.
+    if (!Object.hasOwn(ROUTES, action)) throw new Fail(404, 'unknown-action');
     if (ROUTES[action] !== request.method) throw new Fail(405, 'method', { Allow: `${ROUTES[action]}, OPTIONS` });
 
     // 'info' is static and as cheap as a file, and health checks poll it.

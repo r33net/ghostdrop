@@ -80,6 +80,12 @@ function parseArgs(argv) {
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === '--') {
+      // End of options: the rest are positional, so an id beginning with "--"
+      // (about 1 in 4096 ids) can still be passed.
+      rest.push(...argv.slice(i + 1));
+      break;
+    }
     if (arg === '-h') options.help = true;
     else if (arg.startsWith('--')) {
       const [name, inline] = arg.slice(2).split(/=(.*)/s);
@@ -97,15 +103,17 @@ function parseArgs(argv) {
 function parseTtl(text = '1d') {
   const match = /^(\d+)([hd]?)$/.exec(text);
   if (!match) throw new Fail(`cannot read --ttl ${text}, use 1h, 1d, 7d or seconds`);
-  return Number(match[1]) * { h: 3600, d: 86400, '': 1 }[match[2]];
+  const seconds = Number(match[1]) * { h: 3600, d: 86400, '': 1 }[match[2]];
+  if (seconds <= 0) throw new Fail('--ttl must be greater than zero');
+  return seconds;
 }
 
 // ---------------------------------------------------------- input, state
 
-async function readStdin() {
+async function readStdinBytes() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
 
 /** Asks on the terminal without echoing what is typed. */
@@ -136,10 +144,21 @@ function promptHidden(question) {
   });
 }
 
+/** Decodes bytes as UTF-8, refusing invalid input instead of turning it into
+ *  replacement characters: a binary key or a Latin-1 password would arrive
+ *  corrupted and the sender would see success. */
+function decodeUtf8(bytes, where) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new Fail(`${where} is not valid UTF-8 text; ghostdrop sends text, not binary data`);
+  }
+}
+
 async function readSecret(options, question) {
   let text;
-  if (options.file) text = readFileSync(options.file, 'utf8');
-  else if (!process.stdin.isTTY) text = await readStdin();
+  if (options.file) text = decodeUtf8(readFileSync(options.file), `the file ${options.file}`);
+  else if (!process.stdin.isTTY) text = decodeUtf8(await readStdinBytes(), 'the input');
   else text = await promptHidden(question);
   // A trailing line break from echo or an editor is not part of the secret.
   text = text.replace(/\r?\n$/, '');
@@ -290,6 +309,8 @@ async function call(server, action, { method = 'GET', params = {}, body } = {}) 
       method,
       headers: body ? { 'Content-Type': 'application/json' } : {},
       body: body ? JSON.stringify(body) : undefined,
+      // A server that trickles bytes must not hold a call open indefinitely.
+      signal: AbortSignal.timeout(30_000),
     });
   } catch {
     throw new Fail(MESSAGES.network, { status: 0, code: 'network' });
@@ -299,7 +320,10 @@ async function call(server, action, { method = 'GET', params = {}, body } = {}) 
     data = await response.json();
   } catch { /* handled below */ }
   if (!response.ok || data === null || typeof data !== 'object') {
-    const code = (data && data.error) || (response.ok ? 'bad-response' : `http-${response.status}`);
+    // Only take a short code from the server; a long or multi-line "error"
+    // field must not become the message text shown to the user.
+    const clean = data && typeof data.error === 'string' && /^[a-z0-9_-]{1,40}$/.test(data.error) ? data.error : null;
+    const code = clean || (response.ok ? 'bad-response' : `http-${response.status}`);
     throw new Fail(MESSAGES[code] || `the server answered with "${code}"`, { status: response.status, code });
   }
   return data;
@@ -331,11 +355,37 @@ async function notify(text) {
 
 // --------------------------------------------------------------- commands
 
-const date = (seconds) => new Date(seconds * 1000).toISOString().replace('.000Z', 'Z');
+// A time from the server may be missing or absurd: never throw while printing.
+const date = (seconds) => (Number.isFinite(seconds) && Math.abs(seconds) <= 8.64e12
+  ? new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')
+  : 'unknown');
 
 function print(options, data, lines) {
   process.stdout.write(options.json ? JSON.stringify(data) + '\n' : lines.join('\n') + '\n');
 }
+
+// Ids come from the server and are only unique per server, so an entry is
+// matched by id and server together. Otherwise a malicious instance that hands
+// back another instance's id could make the CLI drop that instance's entry.
+const sameEntry = (a, b) => a.id === b.id && a.server === b.server;
+
+/** The entry an id refers to; asks for --server if several servers share the id. */
+function pickEntry(entries, id, options) {
+  const server = options.server ? serverUrl(options) : null;
+  const found = entries.filter((entry) => entry.id === id && (!server || entry.server === server));
+  const servers = [...new Set(found.map((entry) => entry.server))];
+  if (servers.length > 1) {
+    throw new Fail(`the id ${id} is stored for several servers, choose one with --server: ${servers.join(', ')}`);
+  }
+  return found[0];
+}
+
+// On a terminal, make control characters from a foreign secret or server text
+// visible instead of letting them drive the display (clear lines, set the
+// title, write the clipboard). Pipes and files get the bytes unchanged.
+const visible = (text) => String(text).replace(/\r(?!\n)|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g,
+  (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+const forTerminal = (text) => (process.stdout.isTTY ? visible(text) : text);
 
 // The server says how long a secret may be (max_text_bytes). Servers before
 // 0.4 do not say it and accept 10,000 bytes. Unreachable: keep the default,
@@ -374,15 +424,22 @@ async function send(options) {
   });
   const link = `${server}#s/${id}/${sealed.key}`;
 
-  updateState((state) => {
-    state.sent.push({ id, server, token: receipt.token, expires, created: Math.floor(Date.now() / 1000) });
-  });
-
+  // Print the link (and a generated password) before saving the receipt: the
+  // secret is already on the server, so a state-write failure must not lose it.
   const lines = [`Link:     ${link}`];
   if (generated) lines.push(`Password: ${password}`, '', 'Pass link and password on by two different routes.');
   else if (password) lines.push('', 'The link needs the password you chose.');
   lines.push(`Valid until ${date(expires)}, opens once.`);
   print(options, { link, password: generated ? password : null, id, expires }, lines);
+
+  try {
+    updateState((state) => {
+      state.sent.push({ id, server, token: receipt.token, expires, created: Math.floor(Date.now() / 1000) });
+    });
+  } catch (error) {
+    process.stderr.write(`ghostdrop: the link above is valid, but it could not be saved for "status" and "revoke" (${error.message}).\n`);
+    process.exitCode = 1;
+  }
   if (options.notify) await notify(`A secret is waiting for you (opens once, valid until ${date(expires)}): ${link}`);
 }
 
@@ -426,10 +483,12 @@ function validKey(key) {
  * GHOSTDROP_PASSWORD) stays encrypted in the state file, under its id. Useless without the key
  * from the link and the password; the next "ghostdrop open <link>" uses it instead of the server.
  */
+const KEEP_SECONDS = 7 * 86400;
+
 function keepForLater(id, server, blob) {
   updateState((state) => {
-    const week = Math.floor(Date.now() / 1000) - 7 * 86400;
-    state.pending = (state.pending || []).filter((entry) => entry.id !== id && entry.kept > week);
+    const week = Math.floor(Date.now() / 1000) - KEEP_SECONDS;
+    state.pending = (state.pending || []).filter((entry) => !sameEntry(entry, { id, server }) && entry.kept > week);
     state.pending.push({ id, server, blob, kept: Math.floor(Date.now() / 1000) });
   });
 }
@@ -439,7 +498,10 @@ async function open(options, [link]) {
   const { server, id, second: key } = parseLink(link, 's');
   // Check the link before the server hands anything over: a broken link must not use it up.
   if (!ID_RE.test(id) || !validKey(key)) throw new Fail('this link is incomplete or damaged. Nothing was fetched.');
-  const saved = (loadState().pending || []).find((entry) => entry.id === id && entry.server === server);
+  // A kept copy is only used within its promised week; an older one is ignored
+  // (and swept below), so the CLI does not quietly exceed its own limit.
+  const fresh = Math.floor(Date.now() / 1000) - KEEP_SECONDS;
+  const saved = (loadState().pending || []).find((entry) => sameEntry(entry, { id, server }) && entry.kept > fresh);
   const blob = saved ? saved.blob : (await call(server, 'secret.take', { method: 'POST', body: { id } })).blob;
   let text;
   if (!gd.secretNeedsPassword(blob)) text = await gd.openSecret(blob, key);
@@ -467,9 +529,15 @@ async function open(options, [link]) {
       }
     }
   }
-  if (saved) updateState((state) => { state.pending = (state.pending || []).filter((entry) => entry.id !== id); });
+  // Print before touching the state: the secret is already off the server, so
+  // an output or state error must not lose it without showing it.
   if (options.json) process.stdout.write(JSON.stringify({ secret: text }) + '\n');
-  else process.stdout.write(text + (process.stdout.isTTY ? '\n' : ''));
+  else process.stdout.write(forTerminal(text) + (process.stdout.isTTY ? '\n' : ''));
+  if (saved) {
+    updateState((state) => {
+      state.pending = (state.pending || []).filter((entry) => !sameEntry(entry, { id, server }));
+    });
+  }
 }
 
 async function request(options) {
@@ -518,8 +586,18 @@ async function collect(options, [wanted]) {
   const open = state.requests.filter((entry) => !wanted || entry.id === wanted);
   if (wanted && open.length === 0) throw new Fail(`no stored request with the id ${wanted}`);
   const results = [];
-  const done = new Set();
+  const done = [];
   let failed = false;
+  // Without --json each answer is printed the moment it is decrypted: once the
+  // server has handed it over it exists only here, so nothing later in the loop
+  // may keep it from being shown.
+  const showNow = (item) => {
+    if (options.json) return;
+    const label = item.note ? `${item.id} (${item.note})` : item.id;
+    if (item.status === 'answered') process.stdout.write(`${label}: answered\n${forTerminal(item.secret)}\n`);
+    else if (item.status === 'pending') process.stdout.write(`${label}: no answer yet, valid until ${date(item.expires)}\n`);
+    else process.stdout.write(`${label}: ${item.message}\n`);
+  };
   for (const entry of open) {
     let result;
     try {
@@ -527,52 +605,45 @@ async function collect(options, [wanted]) {
     } catch (error) {
       if (isGone(error)) {
         results.push({ id: entry.id, note: entry.note, status: 'gone', message: error.message });
-        done.add(entry.id);
+        done.push(entry);
       } else {
         // Network, rate limit, 5xx or an unreadable reply: the answer may still be there. Keep the key.
         results.push({ id: entry.id, note: entry.note, status: 'error', message: `${error.message}; kept, try again later` });
         failed = true;
       }
+      showNow(results[results.length - 1]);
       continue;
     }
     if (result.status !== 'answered') {
-      results.push({ id: entry.id, note: entry.note, status: 'pending', expires: result.expires });
+      const item = { id: entry.id, note: entry.note, status: 'pending', expires: result.expires };
+      results.push(item);
+      showNow(item);
       continue;
     }
-    // The server deleted the answer when it handed it over. Every answer that opens is printed,
-    // whatever happens to the next one; one that does not open keeps its entry.
     try {
       const secret = await gd.openAnswer(result.blob, entry.secretKey);
-      results.push({ id: entry.id, note: entry.note, status: 'answered', secret });
-      done.add(entry.id);
+      const item = { id: entry.id, note: entry.note, status: 'answered', secret };
+      results.push(item);
+      showNow(item);
+      done.push(entry);
     } catch {
-      results.push({ id: entry.id, note: entry.note, status: 'error', message: 'the answer could not be decrypted; the server has deleted it' });
+      const item = { id: entry.id, note: entry.note, status: 'error', message: 'the answer could not be decrypted; the server has deleted it' };
+      results.push(item);
+      showNow(item);
       failed = true;
-    }
-  }
-  // Remove only what this run settled; requests added meanwhile by another run stay.
-  // A failing state update must not hide answers that are already fetched: print first.
-  let stateError = null;
-  if (done.size) {
-    try {
-      updateState((current) => { current.requests = current.requests.filter((other) => !done.has(other.id)); });
-    } catch (error) {
-      stateError = error;
     }
   }
   if (options.json) process.stdout.write(JSON.stringify(results) + '\n');
   else if (results.length === 0) process.stdout.write('No open requests.\n');
-  else {
-    for (const item of results) {
-      const label = item.note ? `${item.id} (${item.note})` : item.id;
-      if (item.status === 'answered') process.stdout.write(`${label}: answered\n${item.secret}\n`);
-      else if (item.status === 'pending') process.stdout.write(`${label}: no answer yet, valid until ${date(item.expires)}\n`);
-      else process.stdout.write(`${label}: ${item.message}\n`);
+  // Remove only what this run settled, matched by id and server; requests added
+  // meanwhile by another run stay.
+  if (done.length) {
+    try {
+      updateState((current) => { current.requests = current.requests.filter((other) => !done.some((entry) => sameEntry(entry, other))); });
+    } catch (error) {
+      process.stderr.write(`ghostdrop: the state file could not be updated (${error.message}). The answers above are gone from the server; the next collect reports them as not found.\n`);
+      failed = true;
     }
-  }
-  if (stateError) {
-    process.stderr.write(`ghostdrop: the state file could not be updated (${stateError.message}). The answers above are gone from the server; the next collect reports them as not found.\n`);
-    failed = true;
   }
   if (failed) process.exitCode = 1;
 }
@@ -580,7 +651,7 @@ async function collect(options, [wanted]) {
 async function status(options) {
   const state = loadState();
   const results = [];
-  const gone = new Set();
+  const gone = [];
   for (const entry of state.sent) {
     let receipt;
     try {
@@ -588,10 +659,11 @@ async function status(options) {
     } catch (error) {
       receipt = { status: 'unknown', message: error.message };
     }
-    results.push({ id: entry.id, server: entry.server, sent: entry.created, ...receipt });
-    if (receipt.status === 'gone') gone.add(entry.id);
+    // Local fields last, so a server cannot relabel the entry's id or server.
+    results.push({ ...receipt, id: entry.id, server: entry.server, sent: entry.created });
+    if (receipt.status === 'gone') gone.push(entry);
   }
-  if (gone.size) updateState((current) => { current.sent = current.sent.filter((other) => !gone.has(other.id)); });
+  if (gone.length) updateState((current) => { current.sent = current.sent.filter((other) => !gone.some((entry) => sameEntry(entry, other))); });
   if (options.json) return void process.stdout.write(JSON.stringify(results) + '\n');
   if (results.length === 0) return void process.stdout.write('Nothing sent from this machine.\n');
   for (const item of results) {
@@ -611,7 +683,7 @@ async function status(options) {
 
 async function revoke(options, [id]) {
   if (!id) throw new Fail('usage: ghostdrop revoke <id>');
-  const entry = loadState().sent.find((item) => item.id === id);
+  const entry = pickEntry(loadState().sent, id, options);
   if (!entry) throw new Fail(`nothing sent from this machine with the id ${id}`);
   const result = await call(entry.server, 'secret.revoke', { method: 'POST', body: { id, token: entry.token } });
   const text = {
@@ -627,7 +699,8 @@ async function revoke(options, [id]) {
 async function forget(options, [id]) {
   if (!id) throw new Fail('usage: ghostdrop forget <id>');
   const state = loadState();
-  const request = state.requests.find((entry) => entry.id === id);
+  const target = pickEntry([...state.requests, ...state.sent], id, options);
+  const request = state.requests.find((entry) => target && sameEntry(entry, target));
   if (request && !options.local) {
     // Withdraw it on the server first. Only a confirmed withdrawal (or a confirmed "gone")
     // removes the entry: otherwise the link may still work and the key is needed to retry.
@@ -639,13 +712,11 @@ async function forget(options, [id]) {
       }
     }
   }
-  const removed = updateState((current) => {
-    const before = current.requests.length + current.sent.length;
-    current.requests = current.requests.filter((entry) => entry.id !== id);
-    current.sent = current.sent.filter((entry) => entry.id !== id);
-    return before - current.requests.length - current.sent.length;
+  if (!target) throw new Fail(`nothing stored with the id ${id}`);
+  updateState((current) => {
+    current.requests = current.requests.filter((entry) => !sameEntry(entry, target));
+    current.sent = current.sent.filter((entry) => !sameEntry(entry, target));
   });
-  if (!removed && !request) throw new Fail(`nothing stored with the id ${id}`);
   const text = !request ? 'Entry removed.' : options.local
     ? 'Removed here only. The request link still works on the server until it expires.'
     : 'Request withdrawn and removed.';
