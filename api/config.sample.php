@@ -38,4 +38,10 @@ return [
     // set this if the proxy is the only way to reach the API, otherwise
     // clients can fake the header.
     'ip_header' => null,
+
+    // With a header that is a list (X-Forwarded-For), the real address is the
+    // one your own proxy appended, counted from the right. Set this to the
+    // number of your own proxies (1 for a single nginx that appends). The
+    // address must survive FILTER_VALIDATE_IP, otherwise REMOTE_ADDR is used.
+    'ip_header_hops' => 1,
 ];
