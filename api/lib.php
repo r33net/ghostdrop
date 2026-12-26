@@ -20,8 +20,8 @@ const GD_CHAT_LIFE = 14400;            // a chat ends after four hours at the la
 const GD_CHAT_QUEUE = 100;             // undelivered messages per side
 const GD_CHAT_QUIET = 600;             // ten minutes without a message end the chat
 const GD_CHAT_RATE = 30;               // messages per side and minute
-const GD_CHAT_POLL_RATE = 120;         // polls per side and minute (every ~0.5 s)
 const GD_CHAT_BYTES = 2000000;         // base64url characters per chat, both sides together
+const GD_CHAT_OUT = 6000000;           // characters handed out per side, repeats included
 
 function gd_config(): array
 {
@@ -158,6 +158,7 @@ function gd_headers(): void
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
         header('Access-Control-Allow-Headers: Content-Type');
+        header('Access-Control-Expose-Headers: Retry-After');
         header('Access-Control-Max-Age: 86400');
         header('Vary: Origin');
     }
@@ -275,7 +276,7 @@ function gd_write_temp(string $path, array $record): ?string
         return null;
     }
     $written = @fwrite($handle, $json);
-    $flushed = @fflush($handle);
+    $flushed = @fflush($handle) && @fsync($handle);
     $closed = @fclose($handle);
     if ($written !== strlen($json) || !$flushed || !$closed) {
         @unlink($temp);
@@ -310,7 +311,14 @@ function gd_put(string $kind, string $id, array $record): string
 /** Reads a record without removing it. Expired records count as missing. */
 function gd_peek(string $kind, string $id): ?array
 {
-    $raw = @file_get_contents(gd_path($kind, $id));
+    $path = gd_path($kind, $id);
+    $raw = @file_get_contents($path);
+    clearstatcache(true, $path);
+    if ($raw === false && file_exists($path)) {
+        // There, but not readable (wrong owner after a restore). "gone" would
+        // tell the recipient that somebody else has fetched it.
+        gd_fail(500, 'storage');
+    }
     $record = $raw === false ? null : json_decode($raw, true);
     if (!is_array($record) || ($record['exp'] ?? 0) < time()) {
         return null;
@@ -349,8 +357,15 @@ function gd_sweep(): int
 {
     $removed = 0;
     $now = time();
+    // Never create folders here: cron may run as another user than the web
+    // server, which could then not write to them.
+    $root = rtrim(gd_config()['data_dir'], '/');
+    if (!is_dir($root)) {
+        return 0;
+    }
+    gd_drop_rate_keys(intdiv($now, 3600));
     foreach (['secrets', 'requests', 'answers', 'receipts', 'chats'] as $kind) {
-        foreach (gd_scandir(gd_dir($kind)) as $file) {
+        foreach (gd_scandir($root . '/' . $kind) as $file) {
             $name = basename($file);
             if (!preg_match('/^([A-Za-z0-9_-]{22})\.json$/', $name, $match)) {
                 // Temporary files of a write and .taken files of older versions.
@@ -380,7 +395,7 @@ function gd_sweep(): int
         }
     }
     foreach (['pow' => GD_POW_MAX_AGE + 60, 'rate' => 7200] as $kind => $age) {
-        foreach (gd_scandir(gd_dir($kind)) as $file) {
+        foreach (gd_scandir($root . '/' . $kind) as $file) {
             $mtime = @filemtime($file);
             if ($mtime !== false && $mtime < $now - $age) {
                 $removed += (int) @unlink($file);
@@ -392,45 +407,63 @@ function gd_sweep(): int
 
 // ------------------------------------------------------- abuse protection
 
-/** Random server key for signing challenges and hashing IP addresses. */
-function gd_server_key(): string
+/**
+ * Reads a random 32-byte key, or creates it. Under a lock and with rename, so
+ * a crash or a full disk leaves no short file, and one left behind by an older
+ * version is replaced. A file that is there but cannot be read stays.
+ */
+function gd_key(string $file): string
 {
-    $file = gd_dir('') . '/server.key';
     $key = @file_get_contents($file);
     if ($key !== false && strlen($key) === 32) {
         return $key;
     }
-    $key = random_bytes(32);
-    // Write to a temporary file and move it into place, so a crash or a full
-    // disk never leaves a short server.key that would break every later request.
-    $temp = $file . '.' . bin2hex(random_bytes(8)) . '.tmp';
-    $handle = @fopen($temp, 'x');
-    if ($handle === false) {
-        // Another request is creating it, or it already exists.
-        $existing = @file_get_contents($file);
-        if ($existing !== false && strlen($existing) === 32) {
-            return $existing;
+    return gd_locked($file, function () use ($file): string {
+        $key = @file_get_contents($file);
+        if ($key !== false && strlen($key) === 32) {
+            return $key;
         }
-        gd_fail(500, 'storage');
-    }
-    $written = @fwrite($handle, $key);
-    $flushed = @fflush($handle);
-    @chmod($temp, 0600);
-    if (!@fclose($handle) || $written !== 32 || !$flushed) {
-        @unlink($temp);
-        gd_fail(500, 'storage');
-    }
-    // link() does not overwrite: if another request won the race, use its key.
-    if (!@link($temp, $file)) {
-        @unlink($temp);
-        $existing = @file_get_contents($file);
-        if ($existing !== false && strlen($existing) === 32) {
-            return $existing;
+        if ($key === false && file_exists($file)) {
+            gd_fail(500, 'storage');
         }
-        gd_fail(500, 'storage');
+        $key = random_bytes(32);
+        $temp = $file . '.' . bin2hex(random_bytes(8)) . '.tmp';
+        $written = @file_put_contents($temp, $key);
+        @chmod($temp, 0600);
+        if ($written !== 32 || !@rename($temp, $file)) {
+            @unlink($temp);
+            gd_fail(500, 'storage');
+        }
+        return $key;
+    });
+}
+
+/** Server key for signing challenges. */
+function gd_server_key(): string
+{
+    return gd_key(gd_dir('') . '/server.key');
+}
+
+/**
+ * Key for the request counters of one hour. It is deleted when the hour is
+ * over: from then on nobody can work out addresses from old counters.
+ */
+function gd_rate_key(int $hour): string
+{
+    $file = gd_dir('') . '/rate-' . $hour . '.key';
+    if (!is_file($file)) {
+        gd_drop_rate_keys($hour);
     }
-    @unlink($temp);
-    return $key;
+    return gd_key($file);
+}
+
+function gd_drop_rate_keys(int $hour): void
+{
+    foreach (gd_scandir(rtrim(gd_dir(''), '/')) as $file) {
+        if (preg_match('/^rate-(\d+)\.key/', basename($file), $match) && (int) $match[1] < $hour) {
+            @unlink($file);
+        }
+    }
 }
 
 function gd_client_ip(): string
@@ -470,7 +503,7 @@ function gd_client_net(string $ip): string
 
 /**
  * Counts requests per client and hour. The IP address is only kept as a
- * keyed hash that changes every hour, so the counters cannot be traced back.
+ * keyed hash; the key is deleted after the hour, see gd_rate_key().
  */
 function gd_rate_limit(string $class): void
 {
@@ -479,10 +512,10 @@ function gd_rate_limit(string $class): void
         return;
     }
     $hour = intdiv(time(), 3600);
-    $name = hash_hmac('sha256', $class . '|' . $hour . '|' . gd_client_net(gd_client_ip()), gd_server_key());
+    $name = hash_hmac('sha256', $class . '|' . $hour . '|' . gd_client_net(gd_client_ip()), gd_rate_key($hour));
     $handle = @fopen(gd_dir('rate') . '/' . $name, 'c+');
     if ($handle === false) {
-        return;
+        gd_fail(500, 'storage'); // never run without the limit unnoticed
     }
     flock($handle, LOCK_EX);
     $count = (int) stream_get_contents($handle) + 1;
