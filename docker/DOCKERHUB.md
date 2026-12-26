@@ -72,7 +72,7 @@ All settings: [docs](https://ghostdrop.de/docs/configuration/).
   The server cannot read them; without the link they are useless.
 - The container writes no access log, and the error log (`docker logs`)
   holds no client addresses. Turn off the access log of your proxy as well.
-- Update: `docker compose pull && docker compose up -d`. Open secrets are kept.
+- Update: `docker compose -f compose.proxy.yml pull && docker compose -f compose.proxy.yml up -d` (with the name of your compose file). Open secrets are kept.
 
 ## Security
 

@@ -184,8 +184,8 @@ Alphabet ohne verwechselbare Zeichen (kein i, l, o, 0, 1), rund 79 Bit.
 
 Der Server besitzt keinen Schlüssel, mit dem sich etwas entschlüsseln ließe.
 Er schreibt keine Logs. Für die Lesebestätigung hält er den Zeitpunkt des
-Abrufs fest, sonst nichts über den Abrufenden. IP-Adressen hält er nur als Hash mit Server-Schlüssel
-fest, der stündlich wechselt, und nur für das Rate-Limit.
+Abrufs fest, sonst nichts über den Abrufenden. IP-Adressen hält er nur für das Rate-Limit fest, als
+Hash mit einem Schlüssel, den er nach Ablauf der Stunde löscht.
 
 ### Installation mit Docker
 
@@ -278,6 +278,14 @@ den Rest des Ordners so:
 location ~ ^/api/(?!(index\.php)?$) { return 404; }
 ```
 
+Liegt ghostdrop in einem Unterordner, gehört der mit in das Muster, zum
+Beispiel `^/ghostdrop/api/`. Am sichersten liegt `data_dir` außerhalb des
+Webordners.
+
+ghostdrop schreibt keine Logs, dein Webserver meist schon: Adresse, Uhrzeit
+und die ID aus der URL. Schalt sein Zugriffsprotokoll für ghostdrop ab
+(nginx: `access_log off;`).
+
 **Aufräumen**
 
 Die API entfernt abgelaufene Einträge von Zeit zu Zeit selbst. Soll das
@@ -286,6 +294,9 @@ pünktlich geschehen, ruf das Aufräum-Skript per Cron auf:
 ```
 */15 * * * * php /pfad/zu/api/cleanup.php
 ```
+
+Der Cronjob muss unter dem Benutzer des Webservers laufen, sonst kommt er
+nicht an den Datenordner und meldet einen Fehler.
 
 Im Datenordner legt die API je Art einen Unterordner an (`secrets/`,
 `requests/`, `answers/`, `receipts/`, `chats/`) und dazu `locks/` mit 256
@@ -296,8 +307,11 @@ weg. `test_hooks` in `config.php` ist nur für die Tests und bleibt auf einem
 echten Server aus.
 
 **Aktualisieren und zurück:** `locks/` kam mit 0.5.0 dazu. Die Datensätze
-blieben gleich, eine Migration gibt es nicht. Eine ältere Version
-läuft mit denselben Daten weiter, `locks/` darf dann weg.
+blieben gleich, eine Migration gibt es nicht. Lade die neuen Dateien
+in einen Ordner daneben und benenn ihn dann um. So arbeitet nie `index.php` der
+einen Version mit `lib.php` der anderen. Eine ältere Version läuft mit
+denselben Daten weiter. Vor 0.5.0 gab es `locks/` und `chats/` nicht: Lösch
+beide nach einem Rückweg, denn die alte Version räumt sie nicht auf.
 
 ### Kommandozeile
 
@@ -316,10 +330,6 @@ Das Geheimnis kommt über die Standardeingabe, aus `--file` oder aus einer
 verdeckten Eingabe, nie als Argument. `--notify` postet den Link (nie das
 Passwort) an den Webhook in `GHOSTDROP_WEBHOOK`, zum Beispiel für Slack.
 `GHOSTDROP_SERVER` oder `--server` wählt eine eigene Instanz. Alle Befehle und
-In der PowerShell gibt es `echo -n` nicht, und eine Pipe hängt einen
-Zeilenumbruch an das Geheimnis. Ruf dort `ghostdrop send` ohne Pipe auf und
-gib das Geheimnis verdeckt ein.
-
 Optionen: `ghostdrop --help` und die
 [Doku zur Kommandozeile](https://ghostdrop.de/docs/cli/). Ohne Installation
 geht es mit `npx ghostdrop-cli send`, aus einem Klon des Repos mit `npm link`.
@@ -327,8 +337,9 @@ Den Chat gibt es bisher nur im Browser.
 
 ### Schutz vor Missbrauch
 
-ghostdrop nimmt nur Text an, im Standard höchstens 64 KB, und hält im Standard
-nichts länger als sieben Tage. Schreibende Anfragen brauchen einen Proof of
+ghostdrop nimmt nur Text an, im Standard höchstens 64 KB, und hält ein
+Geheimnis im Standard höchstens sieben Tage, die Lesebestätigung danach noch
+einmal sieben. Schreibende Anfragen brauchen einen Proof of
 Work, der einen Browser den Bruchteil einer Sekunde kostet, und jeder Client
 hat eine begrenzte Zahl von Anfragen pro Stunde. Ein Captcha gibt es nicht,
 weil ein Captcha-Skript von einem fremden Server das Geheimnis aus der Seite
@@ -598,8 +609,8 @@ without look-alike characters (no i, l, o, 0, 1), about 79 bits.
 
 The server holds no key that could decrypt anything. For the read receipt it
 keeps the time of the fetch and nothing else about who fetched. It writes no logs and
-keeps IP addresses only as a keyed hash that changes every hour, for the rate
-limit.
+keeps IP addresses only for the rate limit, as a hash with a key that it
+deletes when the hour is over.
 
 ### Install with Docker
 
@@ -691,6 +702,14 @@ the folder:
 location ~ ^/api/(?!(index\.php)?$) { return 404; }
 ```
 
+If ghostdrop sits in a subfolder, put that into the pattern as well, for
+example `^/ghostdrop/api/`. The safest place for `data_dir` is outside the
+web folder.
+
+ghostdrop writes no logs, but your web server probably does: address, time and
+the id from the URL. Turn its access log off for ghostdrop
+(nginx: `access_log off;`).
+
 **Cleanup**
 
 The API removes expired entries now and then while it runs. To have it done
@@ -700,6 +719,9 @@ on time, call the cleanup script from cron:
 */15 * * * * php /path/to/api/cleanup.php
 ```
 
+The job has to run as the user of the web server. Otherwise it has no access
+to the data folder and reports an error.
+
 In the data folder the API keeps one subfolder per kind (`secrets/`,
 `requests/`, `answers/`, `receipts/`, `chats/`) and `locks/` with 256 fixed
 lock files: every step on one id runs under the same lock. Each record is
@@ -708,8 +730,11 @@ leftover `.tmp` files after a minute. `test_hooks` in `config.php` is for the
 tests only and stays off on a real server.
 
 **Updating and going back:** `locks/` came with 0.5.0. The records stayed
-the same, there is no migration. An older version keeps working
-with the same data; `locks/` can then be deleted.
+the same, there is no migration. Upload the new files to
+a folder next to the old one and rename it, so that `index.php` of one version
+never runs with `lib.php` of the other. An older version keeps working with the
+same data. Before 0.5.0 there was no `locks/` and no `chats/`: delete both
+after going back, because the old version does not clean them up.
 
 ### Command line
 
@@ -733,14 +758,10 @@ webhook in `GHOSTDROP_WEBHOOK`, for example for Slack. `GHOSTDROP_SERVER` or
 `npx ghostdrop-cli send`; from a clone of the repository: `npm link`.
 The chat is available in the browser only for now.
 
-PowerShell has no `echo -n`, and a pipe appends a line break to the secret.
-Run `ghostdrop send` without a pipe there and type the secret at the hidden
-prompt.
-
 ### Abuse protection
 
-ghostdrop takes text only, up to 64 KB by default, and keeps nothing longer than
-seven days by default. Write requests need a proof of work that costs a
+ghostdrop takes text only, up to 64 KB by default, and keeps a secret
+for seven days at most by default, and its read receipt for another seven. Write requests need a proof of work that costs a
 browser a fraction of a second, and each client gets a limited number of
 requests per hour. There is no captcha, because a captcha script from another
 server could read the secret from the page.

@@ -85,12 +85,12 @@ Der Container lauscht dann auf `127.0.0.1:8080`. Richte in deinem Proxy einen
 Host für deine Domain ein, der auf `http://127.0.0.1:8080` zeigt:
 
 - **nginx:** vollständiges Beispiel in [`nginx.example.conf`](nginx.example.conf).
-- **Nginx Proxy Manager:** Proxy Host anlegen, Ziel `http://<server>:8080`,
+- **Nginx Proxy Manager:** Proxy Host anlegen, Ziel `http://<server>:8080` (dafür `GHOSTDROP_BIND`, siehe unten),
   SSL mit Let's Encrypt, unter *Advanced* `access_log off;` eintragen.
 - **Caddy:** `ghostdrop.example.org { reverse_proxy 127.0.0.1:8080 }` reicht. Caddy setzt `X-Forwarded-For` selbst und schreibt ohne `log`-Direktive kein Zugriffsprotokoll. Als Datei: [`Caddyfile.example`](Caddyfile.example).
-- **Cloudflare Tunnel:** Public Hostname → `http://<server>:8080`.
+- **Cloudflare Tunnel:** Public Hostname → `http://127.0.0.1:8080`, wenn `cloudflared` auf demselben Rechner läuft (nicht im Container).
 
-Läuft der Proxy auf einem **anderen Rechner**, leg neben die Compose-Datei
+Läuft der Proxy auf einem **anderen Rechner** oder selbst in einem Container, leg neben die Compose-Datei
 eine `.env` und setz darin `GHOSTDROP_BIND` auf die LAN-Adresse dieses Servers
 und `GHOSTDROP_TRUSTED_PROXIES` auf die Adresse des Proxys.
 
@@ -130,7 +130,9 @@ Proxys ein.
 ### Daten, Logs, Backup
 
 - Die verschlüsselten Einträge liegen im Volume `data` (`/var/lib/ghostdrop`).
-  Ein Backup lohnt kaum: Nach spätestens 7 Tagen ist alles abgelaufen.
+  Ein Backup lohnt kaum: Geheimnisse gelten höchstens 7 Tage. Spiel es nicht
+  zurück: Schon abgerufene und zurückgerufene Geheimnisse ließen sich sonst
+  noch einmal abrufen.
 - **Eigener Ordner statt Volume** (`- /pfad:/var/lib/ghostdrop`): Ein leerer
   Ordner, frisch mit `mkdir` angelegt, wird beim Start automatisch übernommen.
   Ist er nicht leer oder für den Container nicht lesbar (gehört einem anderen
@@ -142,7 +144,7 @@ Proxys ein.
   für diesen Host selbst ab.
 - Links zu Unterstützen, Impressum und Datenschutz stehen in `public/config.js` (`support`, `imprint`, `privacy`). Im Container bindest du dafür eine eigene Datei ein: `- ./config.js:/var/www/html/config.js:ro` unter `volumes` des Dienstes `ghostdrop`.
 - Abgelaufene Einträge räumt die API nebenbei auf. Wer es pünktlich will, ruft
-  per Cron auf: `docker compose -f compose.<variante>.yml exec ghostdrop php /var/www/html/api/cleanup.php`
+  per Cron auf: `docker compose -f compose.<variante>.yml exec -u apache ghostdrop php /var/www/html/api/cleanup.php`
 
 ### Updates
 
@@ -272,12 +274,12 @@ The container then listens on `127.0.0.1:8080`. In your proxy, add a host for
 your domain that points to `http://127.0.0.1:8080`:
 
 - **nginx:** complete example in [`nginx.example.conf`](nginx.example.conf).
-- **Nginx Proxy Manager:** add a proxy host, target `http://<server>:8080`,
+- **Nginx Proxy Manager:** add a proxy host, target `http://<server>:8080` (needs `GHOSTDROP_BIND`, see below),
   SSL with Let's Encrypt, and `access_log off;` under *Advanced*.
 - **Caddy:** `ghostdrop.example.org { reverse_proxy 127.0.0.1:8080 }` is enough. Caddy sets `X-Forwarded-For` itself and writes no access log without a `log` directive. As a file: [`Caddyfile.example`](Caddyfile.example).
-- **Cloudflare Tunnel:** public hostname → `http://<server>:8080`.
+- **Cloudflare Tunnel:** public hostname → `http://127.0.0.1:8080` if `cloudflared` runs on the same machine (not in a container).
 
-If the proxy runs on **another machine**, put a `.env` next to the compose
+If the proxy runs on **another machine** or in a container itself, put a `.env` next to the compose
 file and set `GHOSTDROP_BIND` to this server's LAN address and
 `GHOSTDROP_TRUSTED_PROXIES` to the proxy's address.
 
@@ -315,7 +317,9 @@ claim any address. Where you can, set it to your proxy's address only.
 ### Data, logs, backup
 
 - The encrypted entries live in the volume `data` (`/var/lib/ghostdrop`). A
-  backup is hardly worth it: everything expires after 7 days at most.
+  backup is hardly worth it: secrets are valid for 7 days at most. Do not
+  restore one: secrets that were fetched or revoked since could be fetched
+  again.
 - **Own folder instead of a volume** (`- /path:/var/lib/ghostdrop`): an empty
   folder, freshly made with `mkdir`, is taken over at start. If it is not empty
   or the container cannot read it (it belongs to another user, mode 700), the
@@ -325,7 +329,7 @@ claim any address. Where you can, set it to your proxy's address only.
   (`DISABLE_ACCESS_LOGS`). With your own proxy, switch it off for this host.
 - Links to a support page, an imprint and a privacy notice live in `public/config.js` (`support`, `imprint`, `privacy`). In the container, mount a file of your own for that: `- ./config.js:/var/www/html/config.js:ro` under `volumes` of the `ghostdrop` service.
 - The API removes expired entries along the way. To do it on time, call from
-  cron: `docker compose -f compose.<variant>.yml exec ghostdrop php /var/www/html/api/cleanup.php`
+  cron: `docker compose -f compose.<variant>.yml exec -u apache ghostdrop php /var/www/html/api/cleanup.php`
 
 ### Updates
 
