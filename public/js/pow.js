@@ -25,9 +25,16 @@ export function verify(challenge, nonce, bits) {
   return leadingZeroBits(sha256(enc.encode(`${challenge}:${nonce}`))) >= bits;
 }
 
+// The server sets the difficulty, so guard against a missing or absurd value:
+// above this a solution would take far too long. An honest server sends 16.
+export const MAX_POW_BITS = 28;
+
 /** Finds a nonce. Works in slices so the page stays responsive. */
 export async function solve(challenge, bits) {
-  if (bits <= 0) return '0';
+  if (!Number.isInteger(bits) || bits < 0 || bits > MAX_POW_BITS) {
+    throw new Error(`the server asked for an impossible proof of work (${bits})`);
+  }
+  if (bits === 0) return '0';
   let nonce = 0;
   for (;;) {
     const until = nonce + 5000;

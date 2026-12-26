@@ -29,6 +29,9 @@ async function call(action, { method = 'GET', params = {}, body } = {}) {
       cache: 'no-store',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      // A call that never answers (a network change during a chat poll) must
+      // not hang forever and stop every later poll.
+      signal: AbortSignal.timeout(30000),
     });
   } catch {
     throw new ApiError(0, 'network');
@@ -77,6 +80,8 @@ export const api = {
   endChatBeacon(id, token) {
     const url = base();
     url.searchParams.set('a', 'chat.end');
-    return navigator.sendBeacon(url, new Blob([JSON.stringify({ id, token })], { type: 'application/json' }));
+    // text/plain avoids a CORS preflight the browser would drop on page unload
+    // when the API is on another host; the server does not check the type.
+    return navigator.sendBeacon(url, new Blob([JSON.stringify({ id, token })], { type: 'text/plain' }));
   },
 };

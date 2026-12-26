@@ -310,7 +310,9 @@ function renderSentEntry(entry) {
     expired: () => t('sent.expired'),
     gone: () => t('sent.gone'),
     unknown: () => t('list.unknown'),
-  }[info.status]();
+    // A status this version does not know (a newer server) must not throw and
+    // break the whole list.
+  }[info.status]?.() ?? t('list.unknown');
   const button = (key, quiet) => el('button', {
     type: 'button', class: quiet ? 'btn btn-quiet' : 'btn', 'data-i18n': key, text: t(key),
   });
@@ -657,9 +659,13 @@ async function onReveal() {
     else showMessage(error, describe(e));
     return;
   }
-  // Another link was opened meanwhile: this secret is used up, but it
-  // belongs to the link the person left. Show nothing on the new page.
-  if (reveal !== current) return;
+  // The secret is off the server now and exists only here. If another link was
+  // opened while the fetch ran, reserve the reveal view for this secret anyway
+  // instead of dropping it: it cannot be fetched again. Bumping navigation
+  // marks any in-flight check for the other link stale, so it cannot overwrite.
+  reveal = current;
+  navigation += 1;
+  showView('reveal');
   // The key is in memory now; take it out of the address bar and history.
   history.replaceState(null, '', location.pathname + location.search);
   try {
@@ -868,22 +874,39 @@ async function startJoinChat(id, fp) {
   }
 }
 
+// The join keys of the current link, kept so a retry after a lost confirmation
+// reuses the same token instead of asking for a second, already-taken seat.
+let joinKeys = null;
+
 async function onJoinChat(id, fp, info) {
   const error = $('chat-join-error');
   showMessage(error, '');
   let keys;
   try {
     await busy($('chat-join'), 'chat.joining', async () => {
-      keys = gd.joinChat(info.public_key, info.commit, fp);
+      if (!joinKeys || joinKeys.id !== id) joinKeys = { id, keys: gd.joinChat(info.public_key, info.commit, fp) };
+      keys = joinKeys.keys;
       await api.joinChat(id, keys.cipherText, keys.nonce, keys.tokenHash);
     });
   } catch (e) {
-    if (e instanceof ApiError && e.status === 409) setState('chat', 'taken');
-    else if (e instanceof ApiError && e.status === 404) setState('chat', 'gone');
-    else if (e instanceof gd.CryptoError && e.code === 'fingerprint') setState('chat', 'mismatch');
-    else showMessage(error, describe(e));
-    return;
+    // A "joined" after our own attempt may be our first, confirmed join whose
+    // reply was lost: if the chat accepts our token, the seat is ours.
+    if (e instanceof ApiError && e.status === 409 && keys) {
+      try {
+        await api.pollChat(id, keys.token, 0);
+      } catch {
+        setState('chat', 'taken');
+        return;
+      }
+      // Our token works: fall through and continue the session below.
+    } else {
+      if (e instanceof ApiError && e.status === 404) setState('chat', 'gone');
+      else if (e instanceof gd.CryptoError && e.code === 'fingerprint') setState('chat', 'mismatch');
+      else showMessage(error, describe(e));
+      return;
+    }
   }
+  joinKeys = null;
   // The link is used up; take it out of the address bar and history.
   history.replaceState(null, '', location.pathname + location.search);
   chatEnded = null;
