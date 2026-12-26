@@ -23,7 +23,9 @@ case $version in
         inseries=$(printf '%s\n%s\n' "$existing" "$version" | grep -E "^$(printf %s "$series" | sed 's/\./\\./g')\." | newest)
         tags=$version
         [ "$inseries" = "$version" ] && tags="$tags $series"
-        if [ "$all" = "$version" ]; then tags="$tags latest"; npm=latest; else npm="maint-$series"; fi
+        if [ "$all" = "$version" ]; then tags="$tags latest"; npm=latest
+        elif [ "$inseries" = "$version" ]; then npm="maint-$series"
+        else npm="old-$version"; fi
         ;;
 esac
 echo "version=$version"

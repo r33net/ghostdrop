@@ -22,7 +22,10 @@ case $EVENT in
         text=":inbox_tray: *$REPO* <$PR_URL|Pull Request #$PR_NUMBER> von $PR_AUTHOR: $(esc "$PR_TITLE")" ;;
     workflow_run)
         if [ "$RUN_CONCLUSION" = success ]; then icon=":white_check_mark:"; state="erfolgreich"; else icon=":x:"; state="fehlgeschlagen ($RUN_CONCLUSION)"; fi
-        text="$icon *$REPO* <$RUN_URL|$RUN_NAME> auf $RUN_BRANCH $state" ;;
+        # A pull request from a fork can come from a branch called main as well.
+        where="$(esc "$RUN_BRANCH")"
+        [ "${RUN_EVENT:-}" != pull_request ] || where="Pull Request ($(esc "${RUN_HEAD_REPO:-}"):$where)"
+        text="$icon *$REPO* <$RUN_URL|$RUN_NAME> auf $where $state" ;;
     *)
         echo "unknown event $EVENT" >&2; exit 1 ;;
 esac

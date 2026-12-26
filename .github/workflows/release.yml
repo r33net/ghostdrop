@@ -109,6 +109,7 @@ jobs:
           else
             # An older version released late does not become the latest release.
             latest=true; [ "$NPM_TAG" = latest ] || latest=false
-            gh release create "$TAG" --verify-tag --latest="$latest" --title "ghostdrop $VERSION" --generate-notes \
+            prerelease=false; [ "$NPM_TAG" != next ] || prerelease=true
+            gh release create "$TAG" --verify-tag --latest="$latest" --prerelease="$prerelease" --title "ghostdrop $VERSION" --generate-notes \
               "ghostdrop-$VERSION.zip" "ghostdrop-$VERSION.zip.sha256"
           fi

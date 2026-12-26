@@ -399,16 +399,16 @@ switch ($action) {
             $before = count($chat['queue'][$peer]);
             $chat['queue'][$peer] = array_values(array_filter($chat['queue'][$peer], fn ($m) => $m['seq'] > $ack));
             $changed = $changed || count($chat['queue'][$peer]) !== $before;
-            // Polls are free of the per-client limit, so cap them per side and
-            // minute: unacknowledged messages must not be re-served without end,
-            // which would turn the chat into a relay for outgoing traffic.
-            $minute = intdiv($now, 60);
-            [$window, $count] = $chat['poll'][$side] ?? [0, 0];
-            $count = $window === $minute ? $count + 1 : 1;
-            $chat['poll'][$side] = [$minute, $count];
-            if ($count > GD_CHAT_POLL_RATE) {
-                header('Retry-After: ' . (60 - $now % 60));
-                return [['_slow' => true], $chat];
+            // Polls do not count against the rate limit, and messages that
+            // are not acknowledged go out again with every poll. The cap keeps
+            // a chat from serving as a relay.
+            $out = array_sum(array_map(fn ($m) => strlen($m['blob']), $chat['queue'][$peer]));
+            if ($out > 0) {
+                if (($chat['out'][$side] ?? 0) + $out > GD_CHAT_OUT) {
+                    gd_fail(409, 'chat-full');
+                }
+                $chat['out'][$side] = ($chat['out'][$side] ?? 0) + $out;
+                $changed = true;
             }
             $reply = ['status' => $chat['thb'] === null ? 'waiting' : 'joined', 'messages' => $chat['queue'][$peer]];
             if ($side === 'a' && $chat['thb'] !== null) {
@@ -421,11 +421,8 @@ switch ($action) {
             if ($chat['thb'] !== null) {
                 $reply['quiet_left'] = $chat['last'] + GD_CHAT_QUIET - $now;
             }
-            return [$reply, $chat];
+            return [$reply, $changed ? $chat : false];
         });
-        if (isset($reply['_slow'])) {
-            gd_fail(429, 'slow-down');
-        }
         gd_send(200, $reply);
 
     case 'chat.reveal':

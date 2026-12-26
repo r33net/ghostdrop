@@ -39,7 +39,7 @@ Ein Link von der Kommandozeile öffnet sich im Browser und umgekehrt.
 | `ghostdrop collect [id]` | Antworten auf deine Anfragen abholen |
 | `ghostdrop status` | Lesebestätigung: wartet, geöffnet oder abgelaufen |
 | `ghostdrop revoke <id>` | Gesendetes Geheimnis löschen, solange es niemand geöffnet hat |
-| `ghostdrop forget <id>` | Gespeicherte Anfrage oder gesendeten Eintrag vergessen |
+| `ghostdrop forget <id>` | Gespeicherte Anfrage oder gesendeten Eintrag vergessen. `--local` löscht nur hier, ohne den Server zu fragen |
 
 ### Senden
 
@@ -61,7 +61,7 @@ Valid until 2026-12-14T21:10:02Z, opens once.
 
 Schick Link und Passwort auf zwei verschiedenen Wegen, etwa den Link per Mail und das Passwort per Chat.
 
-In der PowerShell gibt es `echo -n` nicht, und eine Pipe hängt einen Zeilenumbruch an. Ruf dort `ghostdrop send` ohne Pipe auf.
+Einen Zeilenumbruch am Ende einer einzelnen Zeile lässt `ghostdrop` weg, damit ein Passwort aus `echo` oder einem Editor stimmt. Text mit mehreren Zeilen, etwa ein SSH-Schlüssel, kommt unverändert an.
 
 ### Öffnen
 
@@ -188,7 +188,7 @@ A link made on the command line opens in the browser and the other way round.
 | `ghostdrop collect [id]` | Fetch the answers to your requests |
 | `ghostdrop status` | Read receipt: waiting, opened or expired |
 | `ghostdrop revoke <id>` | Delete a secret you sent while nobody has opened it |
-| `ghostdrop forget <id>` | Drop a stored request or sent entry |
+| `ghostdrop forget <id>` | Drop a stored request or sent entry. `--local` deletes it here only, without asking the server |
 
 ### Send
 
@@ -210,7 +210,7 @@ Valid until 2026-12-14T21:10:02Z, opens once.
 
 Send link and password by two different routes, say the link by mail and the password by chat.
 
-PowerShell has no `echo -n`, and a pipe appends a line break. Run `ghostdrop send` without a pipe there.
+`ghostdrop` drops the line break after a single line, so a password from `echo` or an editor is right. Text with several lines, such as an SSH key, arrives unchanged.
 
 ### Open
 

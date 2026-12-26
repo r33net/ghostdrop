@@ -3,9 +3,9 @@
 // that was already handed over, or a one-time link (GD-01, GD-02, GD-06, GD-09).
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as gd from '../public/js/crypto.js';
@@ -177,6 +177,115 @@ describe('forget (GD-09)', () => {
     assert.equal(stored().requests.length, 0);
     assert.deepEqual(calls, []);
     assert.match(out.stdout, /still works|weiter/i);
+  });
+});
+
+describe('state file and foreign text', () => {
+  const link = (id, key) => `${base}#s/${id}/${key}`;
+
+  test('the same id on two servers: --server decides, without it nothing happens', async () => {
+    const [req] = stateWith(1);
+    const state = stored();
+    state.requests.push({ ...state.requests[0], server: 'https://other.example/' });
+    writeFileSync(statePath, JSON.stringify(state));
+    const unclear = await run(['forget', req.id, '--local']);
+    assert.notEqual(unclear.code, 0);
+    assert.match(unclear.stderr, /several servers/);
+    assert.equal(stored().requests.length, 2);
+    assert.equal((await run(['forget', req.id, '--local', '--server', base])).code, 0);
+    assert.deepEqual(stored().requests.map((entry) => entry.server), ['https://other.example/']);
+  });
+
+  test('a kept copy older than a week is not used any more', async () => {
+    const sealed = await gd.sealSecret('alt', 'pw');
+    const day = 86400;
+    const pending = (age) => writeFileSync(statePath, JSON.stringify({
+      requests: [], sent: [], pending: [{ id: ids[0], server: base, blob: sealed.blob, kept: Math.floor(Date.now() / 1000) - age }],
+    }));
+    pending(6 * day);
+    const fresh = await run(['open', link(ids[0], sealed.key)], { env: { GHOSTDROP_PASSWORD: 'pw' } });
+    assert.equal(fresh.stdout.trim(), 'alt', fresh.stderr);
+    pending(8 * day);
+    const old = await run(['open', link(ids[0], sealed.key)], { env: { GHOSTDROP_PASSWORD: 'pw' } });
+    assert.notEqual(old.code, 0);
+    assert.equal(calls.filter((call) => call.action === 'secret.take').length, 1);
+  });
+
+  test('a damaged state file is reported and stays as it is', async () => {
+    writeFileSync(statePath, '{"requests": [');
+    const out = await run(['forget', ids[0], '--local']);
+    assert.notEqual(out.code, 0);
+    assert.match(out.stderr, /cannot be read/);
+    assert.doesNotMatch(out.stderr, /\n\s+at /);
+    assert.equal(readFileSync(statePath, 'utf8'), '{"requests": [');
+  });
+
+  test('a wrong key gives a sentence, not an error code', async () => {
+    const sealed = await gd.sealSecret('x');
+    const other = await gd.sealSecret('y');
+    script['secret.take'] = [[200, { blob: sealed.blob }]];
+    const out = await run(['open', link(ids[0], other.key)]);
+    assert.notEqual(out.code, 0);
+    assert.match(out.stderr, /the key does not fit/);
+  });
+
+  test('one line loses its line break, a key file with several lines keeps it', async () => {
+    script.challenge = [[200, { challenge: 'x', bits: 0 }]];
+    script['secret.create'] = [[201, { id: ids[0], expires: 4102444800 }]];
+    const sent = async (text) => {
+      const file = join(dir, 'secret.txt');
+      writeFileSync(file, text);
+      const out = await run(['send', '--file', file, '--no-password', '--json']);
+      assert.equal(out.code, 0, out.stderr);
+      const key = JSON.parse(out.stdout).link.split('/').at(-1);
+      return gd.openSecret(calls.at(-1).body.blob, key);
+    };
+    assert.equal(await sent('hunter2\r\n'), 'hunter2');
+    assert.equal(await sent('-----BEGIN-----\nabc\n-----END-----\n'), '-----BEGIN-----\nabc\n-----END-----\n');
+  });
+
+  test('an unknown command with a name every object has', async () => {
+    const out = await run(['constructor']);
+    assert.notEqual(out.code, 0);
+    assert.doesNotMatch(out.stderr, /TypeError|\n\s+at /);
+  });
+
+  test('control characters: shown on a terminal, unchanged in a pipe', async (t) => {
+    const text = 'a\u001b[2Jb\u001b]0;t\u0007c';
+    const sealed = await gd.sealSecret(text);
+    script['secret.take'] = [[200, { blob: sealed.blob }]];
+    const piped = await run(['open', link(ids[0], sealed.key)]);
+    assert.ok(piped.stdout.includes(text));
+    if (process.platform !== 'linux' || spawnSync('script', ['--version']).status !== 0) return t.skip('needs script(1)');
+    const seen = await new Promise((resolve) => {
+      const child = spawn('script', ['-qec', `${process.execPath} cli/ghostdrop.mjs open '${link(ids[0], sealed.key)}'`, '/dev/null'], {
+        env: { PATH: process.env.PATH, GHOSTDROP_STATE: statePath, TERM: 'xterm' },
+      });
+      let out = '';
+      child.stdout.on('data', (chunk) => (out += chunk));
+      child.on('close', () => resolve(out));
+    });
+    assert.ok(seen.includes('a\\x1b[2Jb\\x1b]0;t\\x07c'), JSON.stringify(seen));
+  });
+
+  test('a full disk leaves the old state and no half file', async (t) => {
+    const full = join(dir, 'full');
+    mkdirSync(full);
+    if (process.platform !== 'linux' || spawnSync('mount', ['-t', 'tmpfs', '-o', 'size=32k', 'tmpfs', full]).status !== 0) {
+      return t.skip('cannot mount a small tmpfs here (needs root on Linux)');
+    }
+    try {
+      statePath = join(full, 'state.json');
+      stateWith(2);
+      const old = readFileSync(statePath, 'utf8');
+      spawnSync('dd', ['if=/dev/zero', `of=${join(full, 'filler')}`, 'bs=1k', 'count=100'], { stdio: 'ignore' });
+      const out = await run(['forget', ids[0], '--local']);
+      assert.notEqual(out.code, 0);
+      assert.equal(readFileSync(statePath, 'utf8'), old);
+      assert.deepEqual(readdirSync(full).sort(), ['filler', 'state.json']);
+    } finally {
+      spawnSync('umount', [full]);
+    }
   });
 });
 

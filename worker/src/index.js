@@ -33,8 +33,8 @@ const CHAT_LIFE = 14400; // a chat ends after four hours at the latest
 const CHAT_QUEUE = 100; // undelivered messages per side
 const CHAT_QUIET = 600; // ten minutes without a message end the chat
 const CHAT_RATE = 30; // messages per side and minute
-const CHAT_POLL_RATE = 120; // polls per side and minute (every ~0.5 s)
 const CHAT_BYTES = 2000000; // base64url characters per chat, both sides together
+const CHAT_OUT = 6000000; // characters handed out per side, repeats included
 // Same formula as blobLimits() in public/js/crypto.js: padding to 256 bytes,
 // header with salt or X-Wing ciphertext (1120 bytes), IV, GCM tag, base64url.
 function blobLimits(maxText) {
@@ -247,10 +247,6 @@ async function serverKey(db) {
 }
 
 /**
- * Counts requests per client and hour. The address is only kept as a keyed
- * hash that changes every hour, so the counters cannot be traced back.
- */
-/**
  * The address a client is counted under: an IPv6 address is cut to its /64,
  * so a single connection cannot get a fresh counter from each address of its
  * prefix. IPv4-mapped addresses count as IPv4.
@@ -266,11 +262,33 @@ function clientNet(ip) {
   return `${groups.slice(0, 4).map((group) => (parseInt(group, 16) || 0).toString(16)).join(':')}::/64`;
 }
 
+let cachedRateKey = null;
+
+/**
+ * Key for the request counters of one hour. It is deleted when the hour is
+ * over: from then on nobody can work out addresses from old counters.
+ */
+async function rateKey(db, hour) {
+  if (cachedRateKey?.hour === hour) return cachedRateKey.key;
+  const name = `rate_key:${hour}`;
+  const [, , { results: [row] }] = await db.batch([
+    db.prepare("DELETE FROM meta WHERE key LIKE 'rate_key:%' AND CAST(substr(key, 10) AS INTEGER) < ?1").bind(hour),
+    db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?1, ?2)').bind(name, toB64u(crypto.getRandomValues(new Uint8Array(32)))),
+    db.prepare('SELECT value FROM meta WHERE key = ?1').bind(name),
+  ]);
+  cachedRateKey = { hour, key: fromB64u(row.value) };
+  return cachedRateKey.key;
+}
+
+/**
+ * Counts requests per client and hour. The address is only kept as a keyed
+ * hash; the key is deleted after the hour, see rateKey().
+ */
 async function rateLimit(db, request, limit, name) {
   if (limit <= 0) return;
   const hour = Math.floor(now() / 3600);
   const address = clientNet(request.headers.get('CF-Connecting-IP') || '');
-  const bucket = toB64u(await hmac(await serverKey(db), `${name}|${hour}|${address}`));
+  const bucket = toB64u(await hmac(await rateKey(db, hour), `${name}|${hour}|${address}`));
   const row = await db.prepare(
     'INSERT INTO rate (bucket, count, exp) VALUES (?1, 1, ?2) ON CONFLICT (bucket) DO UPDATE SET count = count + 1 RETURNING count',
   ).bind(bucket, (hour + 2) * 3600).first();
@@ -339,6 +357,7 @@ async function deleteChat(db, chat) {
   await db.batch([
     db.prepare('DELETE FROM chat_messages WHERE chat = ?1').bind(chat),
     db.prepare('DELETE FROM chats WHERE id = ?1').bind(chat),
+    db.prepare('DELETE FROM rate WHERE bucket IN (?1, ?2)').bind(`out|${chat}|a`, `out|${chat}|b`),
   ]);
 }
 
@@ -352,7 +371,8 @@ async function sweep(db) {
   const time = now();
   const results = await db.batch(
     ['secrets', 'receipts', 'requests', 'answers', 'pow_used', 'rate']
-      .map((table) => db.prepare(`DELETE FROM ${table} WHERE exp < ?1`).bind(time)),
+      .map((table) => db.prepare(`DELETE FROM ${table} WHERE exp < ?1`).bind(time))
+      .concat(db.prepare("DELETE FROM meta WHERE key LIKE 'rate_key:%' AND CAST(substr(key, 10) AS INTEGER) < ?1").bind(Math.floor(time / 3600))),
   );
   // Chats in their own batch: if the chat migrations have not run yet (an old
   // database), their failure must not stop the rest of the cleanup.
@@ -573,24 +593,29 @@ async function handle(action, data, db, config) {
       if (!Number.isInteger(ack) || ack < 0) throw new Fail(400, 'bad-ack');
       const { row, side } = await chatSide(db, data, time);
       const peer = side === 'a' ? 'b' : 'a';
-      // Polls are free of the per-client limit, so cap them per side and
-      // minute (CHAT_POLL_RATE): unacknowledged messages must not be re-served
-      // without end, which would turn the chat into a relay for outgoing
-      // traffic. The counter and the idle time go in one write.
-      const minute = Math.floor(time / 60);
-      const polls = row[`pwin_${side}`] === minute ? row[`pcnt_${side}`] + 1 : 1;
-      const statements = [
-        db.prepare(`UPDATE chats SET pwin_${side} = ?2, pcnt_${side} = ?3, seen_${side} = ?4 WHERE id = ?1`)
-          .bind(row.id, minute, polls, time),
-      ];
-      if (ack > 0) {
-        statements.push(db.prepare('DELETE FROM chat_messages WHERE chat = ?1 AND sender = ?2 AND seq <= ?3').bind(row.id, peer, ack));
-      }
-      await db.batch(statements);
-      if (polls > CHAT_POLL_RATE) throw new Fail(429, 'slow-down', { 'Retry-After': String(60 - (time % 60)) });
       const { results } = await db.prepare('SELECT seq, blob FROM chat_messages WHERE chat = ?1 AND sender = ?2 ORDER BY seq')
         .bind(row.id, peer).all();
-      const reply = { status: row.thb === null ? 'waiting' : 'joined', messages: results };
+      const messages = results.filter((message) => message.seq > ack);
+      // A quiet poll writes nothing: every second and side would add up. The
+      // idle check gets a new time every 5 seconds.
+      const statements = [];
+      if (row[`seen_${side}`] <= time - 5) {
+        statements.push(db.prepare(`UPDATE chats SET seen_${side} = ?2 WHERE id = ?1`).bind(row.id, time));
+      }
+      if (messages.length < results.length) {
+        statements.push(db.prepare('DELETE FROM chat_messages WHERE chat = ?1 AND sender = ?2 AND seq <= ?3').bind(row.id, peer, ack));
+      }
+      // Polls do not count against the rate limit, and messages that are not
+      // acknowledged go out again with every poll. The cap keeps a chat from
+      // serving as a relay.
+      const out = messages.reduce((sum, message) => sum + message.blob.length, 0);
+      if (out > 0) {
+        statements.push(db.prepare(`INSERT INTO rate (bucket, count, exp) VALUES (?1, ?2, ?3)
+          ON CONFLICT (bucket) DO UPDATE SET count = count + ?2 RETURNING count`).bind(`out|${row.id}|${side}`, out, row.exp));
+      }
+      const written = statements.length > 0 ? await db.batch(statements) : [];
+      if (out > 0 && written.at(-1).results[0].count > CHAT_OUT) throw new Fail(409, 'chat-full');
+      const reply = { status: row.thb === null ? 'waiting' : 'joined', messages };
       if (side === 'a' && row.thb !== null) Object.assign(reply, { ciphertext: row.ct, nonce: row.nb });
       if (side === 'b' && row.na !== null) reply.nonce = row.na;
       if (row.thb !== null) reply.quiet_left = row.last + CHAT_QUIET - time;
@@ -677,6 +702,7 @@ function headers(request, config) {
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Expose-Headers': 'Retry-After',
       'Access-Control-Max-Age': '86400',
       Vary: 'Origin',
     });

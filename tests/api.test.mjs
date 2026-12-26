@@ -50,6 +50,7 @@ for (const backend of backends) {
     test('CORS only for configured origins', async () => {
       const ok = await get('info', {}, { Origin: ORIGIN });
       assert.equal(ok.headers.get('access-control-allow-origin'), ORIGIN);
+      assert.equal(ok.headers.get('access-control-expose-headers'), 'Retry-After');
       const other = await get('info', {}, { Origin: 'https://evil.example' });
       assert.equal(other.headers.get('access-control-allow-origin'), null);
       const preflight = await fetch(`${backend.base}?a=secret.create`, { method: 'OPTIONS', headers: { Origin: ORIGIN } });

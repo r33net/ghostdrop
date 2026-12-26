@@ -61,11 +61,11 @@ Errors come as an HTTP status with a JSON body `{"error": "<code>"}`.
 | 409 | `joined` | someone has joined this chat already |
 | 409 | `state` | chat: the call does not fit the current step, for example `chat.send` before `chat.reveal` |
 | 409 | `seq` | chat: `seq` is not the next number |
-| 409 | `chat-full` | chat: about 2 MB have gone through this chat |
+| 409 | `chat-full` | chat: about 2 MB have gone through this chat, or one side fetched more than 6 MB with repeats |
 | 429 | `queue-full` | chat: 100 messages are waiting for the other side |
 | 429 | `slow-down` | chat: more than 30 messages from one side in this minute |
 | 429 | `rate-limit` | too many requests from this client this hour, see `Retry-After` (seconds); `info` is not counted |
-| 500 | `storage` | the server could not write to its data folder. Nothing was stored, a `secret.take` that fails this way hands out nothing and leaves the secret readable |
+| 500 | `storage` | the server could not write to its data folder. Nothing was stored, a `secret.take` that fails this way hands out nothing and leaves the secret readable (on Cloudflare a connection to the database that breaks after the delete is the exception) |
 
 The server does not say whether a missing secret was fetched or has expired.
 
@@ -312,10 +312,11 @@ Limits on the server:
 | Message blob | 386 to 5900 base64url characters |
 | Rate | 30 messages per side and minute (`429 slow-down` with `Retry-After`) |
 | Volume | 2,000,000 base64url characters per chat, both sides together (`409 chat-full`) |
+| Handed out | 6,000,000 base64url characters per side, messages sent again without `ack` included (`409 chat-full` on `chat.poll`) |
 | New chats | 10 `chat.open` per client and hour on top of the write limit; `rate_limits.chat` or `RATE_CHAT` |
 
-When any limit ends the chat, the server deletes it; further calls answer
-`404 gone`. `chat.poll`, `chat.reveal`, `chat.send` and `chat.end` need the
+When any limit ends the chat, further calls answer `404 gone`. The next call
+with a token or the next clean-up deletes the record. `chat.poll`, `chat.reveal`, `chat.send` and `chat.end` need the
 token of A or B and do not count against the rate limit; `chat.open` and
 `chat.join` count as writes and need a proof of work.
 

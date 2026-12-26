@@ -5,7 +5,7 @@
 // Secrets never come in as arguments (they would end up in the shell history
 // and the process list): they are read from stdin, a file or a hidden prompt.
 
-import { readFileSync, mkdirSync, existsSync, chmodSync, openSync, writeSync, fsyncSync, closeSync, renameSync, unlinkSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync, openSync, fsyncSync, closeSync, renameSync, unlinkSync, statSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -133,6 +133,11 @@ function promptHidden(question) {
       fn(arg);
     };
     const onData = (chunk) => {
+      // Pasted text with several lines: sending only the first one would look
+      // like success (a PEM key would arrive as its header line).
+      if (/[\r\n]+[^\r\n]/.test(chunk)) {
+        return done(reject, new Fail('the pasted text has several lines. Use --file or a pipe for it. Nothing was sent.'));
+      }
       for (const char of chunk) {
         if (char === '\r' || char === '\n' || char === '\u0004') return done(resolve, value);
         if (char === '\u0003') return done(reject, new Fail('cancelled'));
@@ -160,8 +165,9 @@ async function readSecret(options, question) {
   if (options.file) text = decodeUtf8(readFileSync(options.file), `the file ${options.file}`);
   else if (!process.stdin.isTTY) text = decodeUtf8(await readStdinBytes(), 'the input');
   else text = await promptHidden(question);
-  // A trailing line break from echo or an editor is not part of the secret.
-  text = text.replace(/\r?\n$/, '');
+  // A trailing line break from echo or an editor is not part of a password.
+  // In a text with several lines it is: OpenSSH refuses a key without it.
+  if (/^[^\n]*\r?\n$/.test(text)) text = text.replace(/\r?\n$/, '');
   if (text === '') throw new Fail('the secret is empty');
   if (gd.textByteLength(text) > gd.MAX_TEXT_BYTES) {
     throw new Fail(`the secret is longer than ${gd.MAX_TEXT_BYTES} bytes`);
@@ -178,7 +184,12 @@ function statePath() {
 function loadState() {
   const path = statePath();
   if (!existsSync(path)) return { requests: [], sent: [], pending: [] };
-  const state = JSON.parse(readFileSync(path, 'utf8'));
+  let state;
+  try {
+    state = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    throw new Fail(`the state file ${path} cannot be read (${error.message}). It is left as it is.`);
+  }
   return { requests: state.requests || [], sent: state.sent || [], pending: state.pending || [] };
 }
 
@@ -189,10 +200,16 @@ function writeAtomic(path, text) {
   const temp = `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
   const fd = openSync(temp, 'wx', 0o600);
   try {
-    writeSync(fd, text);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
+    // Writes every byte or throws; writeSync may stop halfway on a full disk.
+    try {
+      writeFileSync(fd, text);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    try { unlinkSync(temp); } catch { /* already gone */ }
+    throw error;
   }
   try {
     chmodSync(temp, 0o600);
@@ -227,8 +244,14 @@ function lock(path) {
   for (;;) {
     try {
       const fd = openSync(file, 'wx', 0o600);
-      writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
-      closeSync(fd);
+      try {
+        writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+      } catch (error) {
+        try { unlinkSync(file); } catch { /* already gone */ }
+        throw error;
+      } finally {
+        closeSync(fd);
+      }
       return () => { try { unlinkSync(file); } catch { /* already gone */ } };
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
@@ -484,8 +507,10 @@ function validKey(key) {
  * from the link and the password; the next "ghostdrop open <link>" uses it instead of the server.
  */
 const KEEP_SECONDS = 7 * 86400;
+const KEEP_MAX = 4_000_000; // characters; more than any text the servers take
 
 function keepForLater(id, server, blob) {
+  if (blob.length > KEEP_MAX) throw new Fail('the server sent more data than a secret can have. Nothing was kept.');
   updateState((state) => {
     const week = Math.floor(Date.now() / 1000) - KEEP_SECONDS;
     state.pending = (state.pending || []).filter((entry) => !sameEntry(entry, { id, server }) && entry.kept > week);
@@ -676,7 +701,7 @@ async function status(options) {
       // From the server: the secret is missing before its time without a
       // recorded fetch. Not final; ask again later.
       unknown: () => item.message || 'status unknown right now, try again later',
-    }[item.status]?.() ?? `status ${item.status}`;
+    }[item.status]?.() ?? `status ${visible(item.status)}`;
     process.stdout.write(`${item.id}  sent ${date(item.sent)}  ${text}\n`);
   }
 }
@@ -691,15 +716,15 @@ async function revoke(options, [id]) {
     read: () => `Too late: the link was opened at ${date(result.read_at)}.`,
     expired: () => `Nothing to revoke: the secret expired unopened at ${date(result.expired_at)}.`,
     unknown: () => 'The server cannot say right now whether the secret is still there. Try again later.',
-  }[result.status]?.() ?? `The server answered with the status "${result.status}".`;
-  print(options, { id, ...result }, [text]);
+  }[result.status]?.() ?? `The server answered with the status "${visible(result.status)}".`;
+  print(options, { ...result, id }, [text]);
   if (result.status !== 'revoked' && result.status !== 'expired') process.exitCode = 1;
 }
 
 async function forget(options, [id]) {
   if (!id) throw new Fail('usage: ghostdrop forget <id>');
   const state = loadState();
-  const target = pickEntry([...state.requests, ...state.sent], id, options);
+  const target = pickEntry([...state.requests, ...state.sent, ...state.pending], id, options);
   const request = state.requests.find((entry) => target && sameEntry(entry, target));
   if (request && !options.local) {
     // Withdraw it on the server first. Only a confirmed withdrawal (or a confirmed "gone")
@@ -716,6 +741,7 @@ async function forget(options, [id]) {
   updateState((current) => {
     current.requests = current.requests.filter((entry) => !sameEntry(entry, target));
     current.sent = current.sent.filter((entry) => !sameEntry(entry, target));
+    current.pending = current.pending.filter((entry) => !sameEntry(entry, target));
   });
   const text = !request ? 'Entry removed.' : options.local
     ? 'Removed here only. The request link still works on the server until it expires.'
@@ -725,18 +751,26 @@ async function forget(options, [id]) {
 
 const COMMANDS = { send, open, request, answer, collect, status, revoke, forget };
 
+const CRYPTO_MESSAGES = {
+  key: 'the key does not fit: the link is wrong or damaged, or the data was changed',
+  corrupt: 'the data is damaged and cannot be read',
+  version: 'this was made with a newer version of ghostdrop, update the command line',
+  fingerprint: 'the key from the server does not match the link',
+};
+
 async function main() {
   const { options, rest } = parseArgs(process.argv.slice(2));
   if (options.version) return void process.stdout.write(VERSION + '\n');
   const [name, ...args] = rest;
   if (options.help || !name) return void process.stdout.write(HELP);
-  const command = COMMANDS[name];
+  const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : null;
   if (!command) throw new Fail(`unknown command "${name}", see ghostdrop --help`);
   await command(options, args);
 }
 
 main().catch((error) => {
-  const known = error instanceof Fail || error instanceof gd.CryptoError;
-  process.stderr.write(`ghostdrop: ${known ? error.message : error.stack}\n`);
+  const text = error instanceof gd.CryptoError ? CRYPTO_MESSAGES[error.code] || `the data cannot be read (${error.code})`
+    : error instanceof Fail ? error.message : error.stack;
+  process.stderr.write(`ghostdrop: ${text}\n`);
   process.exitCode = 1;
 });

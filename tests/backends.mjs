@@ -2,7 +2,7 @@
 // its storage: what is stored for an id, make a secret expire or a chat go
 // quiet, run cleanup.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -63,6 +63,17 @@ function php() {
     },
     async quietChat(id) {
       writeFileSync(file('chats', id), JSON.stringify({ ...read('chats', id), last: 1 }));
+    },
+    /** Hours (Unix time / 3600) that have a key for the request counters. */
+    async rateKeys() {
+      return readdirSync(join(dir, 'data')).map((name) => /^rate-(\d+)\.key$/.exec(name)?.[1]).filter(Boolean).map(Number);
+    },
+    async addRateKey(hour) {
+      writeFileSync(join(dir, 'data', `rate-${hour}.key`), Buffer.alloc(32, 7));
+    },
+    /** A revoke that stopped after marking the receipt: the secret is still there. */
+    async halfRevoke(id) {
+      writeFileSync(file('receipts', id), JSON.stringify({ ...read('receipts', id), revoked: 1797370000 }));
     },
     /** The next request that reaches the named point in api/ waits there for ms. */
     pause(point, ms) {
@@ -126,6 +137,12 @@ function worker() {
     },
     async quietChat(id) {
       sql(`UPDATE chats SET last = 1 WHERE id = '${id}'`);
+    },
+    async rateKeys() {
+      return sql("SELECT key FROM meta WHERE key LIKE 'rate_key:%'").map((row) => Number(row.key.slice(9)));
+    },
+    async addRateKey(hour) {
+      sql(`INSERT INTO meta (key, value) VALUES ('rate_key:${hour}', 'x')`);
     },
     async cleanup() {
       const response = await fetch(`http://127.0.0.1:${this.port}/__scheduled?cron=*/15+*+*+*+*`);

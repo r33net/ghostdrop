@@ -32,4 +32,12 @@ if [ "$owner" != "$(id -u apache)" ]; then
     echo "ghostdrop: empty data folder handed to user apache (uid $(id -u apache))" >&2
 fi
 
+# A typo must not turn a limit off: PHP reads any other text as 0.
+for name in MAX_TEXT_BYTES POW_BITS RATE_WRITE RATE_READ RATE_CHAT RECEIPT_DAYS; do
+    eval "value=\${GHOSTDROP_$name:-}"
+    case $value in
+        *[!0-9]*) echo "ghostdrop: GHOSTDROP_$name must be a whole number, not \"$value\"." >&2; exit 1 ;;
+    esac
+done
+
 exec httpd -D FOREGROUND "$@"

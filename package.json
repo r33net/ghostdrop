@@ -1,6 +1,6 @@
 {
   "name": "ghostdrop-cli",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Command line for ghostdrop: share passwords, API keys and confidential text through one-time links, end-to-end encrypted, with a post-quantum request mode",
   "license": "Apache-2.0",
   "homepage": "https://ghostdrop.de/docs/cli/",
