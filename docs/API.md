@@ -71,7 +71,7 @@ The server does not say whether a missing secret was fetched or has expired.
 
 ## Proof of work
 
-`secret.create`, `request.create` and `request.answer` need a proof of work,
+`secret.create`, `request.create`, `request.answer`, `chat.open` and `chat.join` need a proof of work,
 unless the operator turned it off (`bits` is then `0` and the `pow` field may
 be left out).
 
@@ -396,7 +396,7 @@ send it with `navigator.sendBeacon` when they close.
 ### `info` (GET)
 
 ```json
-{"version": 1, "ttl_options": [3600, 86400, 604800], "max_text_bytes": 65536, "max_secret_blob": 87784, "max_answer_blob": 89256}
+{"version": 1, "ttl_options": [3600, 86400, 604800], "max_text_bytes": 65536, "max_secret_blob": 87784, "max_answer_blob": 89256, "chat": true}
 ```
 
 `max_text_bytes` is the largest secret in bytes (UTF-8); clients check the

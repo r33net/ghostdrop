@@ -403,11 +403,21 @@ Blob-Formaten steht in [docs/API.md](docs/API.md) (auf Englisch).
 | `secret.status` | GET | gibt es das Geheimnis noch, ohne es zu verbrauchen |
 | `secret.take` | POST | Geheimnis ausliefern und löschen |
 | `secret.receipt` | POST | Lesebestätigung: wartet, abgerufen oder abgelaufen |
+| `secret.revoke` | POST | ungelesenes Geheimnis vorzeitig löschen (für den Absender) |
 | `request.create` | POST | öffentlichen Schlüssel einer Anfrage ablegen |
 | `request.get` | GET | öffentlicher Schlüssel und ob die Anfrage beantwortet ist |
 | `request.answer` | POST | verschlüsselte Antwort ablegen, geht einmal |
 | `request.collect` | POST | Antwort ausliefern, Anfrage und Antwort löschen |
 | `request.cancel` | POST | Anfrage zurückziehen |
+| `chat.open` | POST | Chat beginnen: öffentlicher Schlüssel, Commitment |
+| `chat.get` | GET | Schlüssel und Commitment für die zweite Person |
+| `chat.join` | POST | zweite Person: KEM-Ciphertext und Nonce, geht einmal |
+| `chat.poll` | POST | Zustand, Werte der Gegenseite, wartende Nachrichten |
+| `chat.reveal` | POST | erste Person: die Nonce hinter dem Commitment |
+| `chat.send` | POST | eine verschlüsselte Nachricht |
+| `chat.end` | POST | Chat beenden und alles löschen |
+
+Der Beleg-Status `revoked` kommt dazu, wenn ein Geheimnis vorzeitig gelöscht wurde. Alle Einzelheiten stehen in `docs/API.md`.
 
 ### Dank
 
@@ -803,11 +813,21 @@ all answers are JSON. The full reference with examples, error codes and the blob
 | `secret.status` | GET | does the secret exist, without using it up |
 | `secret.take` | POST | return the secret and delete it |
 | `secret.receipt` | POST | read receipt: waiting, fetched or expired |
+| `secret.revoke` | POST | delete an unread secret early (for the sender) |
 | `request.create` | POST | store the public key of a request |
 | `request.get` | GET | public key and whether the request has an answer |
 | `request.answer` | POST | store the encrypted answer, works once |
 | `request.collect` | POST | return the answer, delete request and answer |
 | `request.cancel` | POST | withdraw a request |
+| `chat.open` | POST | start a chat: public key, commitment |
+| `chat.get` | GET | public key and commitment for the second person |
+| `chat.join` | POST | second person: KEM ciphertext and nonce, works once |
+| `chat.poll` | POST | state, the peer's values and waiting messages |
+| `chat.reveal` | POST | first person: the nonce behind the commitment |
+| `chat.send` | POST | one encrypted message |
+| `chat.end` | POST | end the chat and delete everything |
+
+The receipt status `revoked` appears when a secret was deleted early. Full details are in `docs/API.md`.
 
 ### Credits
 

@@ -7,6 +7,7 @@
 //   GET  secret.status     does the secret still exist? does not consume it
 //   POST secret.take       return the secret and delete it
 //   POST secret.receipt    has the secret been fetched? for the sender
+//   POST secret.revoke     delete an unread secret early        (for the sender)
 //   POST request.create    store a public key                   (request mode)
 //   GET  request.get       does the request exist, its public key, was it answered
 //   POST request.answer    store the encrypted answer, works once
