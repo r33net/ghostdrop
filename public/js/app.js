@@ -78,6 +78,21 @@ function showMessage(node, text) {
   node.hidden = !text;
 }
 
+/** The server says for certain that the entry is gone. A 404 page of a proxy does not count. */
+const isGone = (e) => e instanceof ApiError && e.status === 404 && e.code === 'gone';
+/** The server does not know this chat or this seat any more. */
+const isChatOver = (e) => isGone(e) || (e instanceof ApiError && e.status === 403 && e.code === 'token');
+
+/** Fields that must not change while their text is on its way. */
+async function frozen(ids, work) {
+  for (const id of ids) $(id).readOnly = true;
+  try {
+    return await work();
+  } finally {
+    for (const id of ids) $(id).readOnly = false;
+  }
+}
+
 async function busy(button, busyKey, work) {
   // A button with an icon keeps its text in a child with data-i18n.
   const label = button.dataset.i18n ? button : button.querySelector('[data-i18n]');
@@ -230,8 +245,7 @@ function gotoStatus() {
 function renderStatusTab() {
   const empty = sentEntries().length === 0 && store.requests.all().length === 0 && opened.length === 0;
   $('status-empty').hidden = !empty;
-  const now = Math.floor(Date.now() / 1000);
-  const waiting = store.requests.all().filter((entry) => entry.expires >= now && statuses.get(entry.id) === 'answered').length;
+  const waiting = store.requests.all().filter((entry) => statuses.get(entry.id) === 'answered').length;
   $('status-count').textContent = String(waiting);
   $('status-count').hidden = waiting === 0;
   $('status-count').setAttribute('aria-label', plural('status.answers', waiting));
@@ -297,8 +311,19 @@ function renderSendResult() {
 
 // ------------------------------------------- sent secrets and read receipts
 
+/** Entries the browser did not keep (storage full or blocked) come first. */
 function sentEntries() {
-  return storageOk ? store.sent.all() : volatileSent;
+  return [...volatileSent, ...(storageOk ? store.sent.all() : [])];
+}
+
+// Both lists are drawn anew every minute. What a person is doing there (a
+// question on screen, a message about a failure) must survive that.
+const asking = new Set();     // ids whose "really?" question is open
+const failures = new Map();   // id -> what went wrong last
+
+function forgetEntry(id) {
+  asking.delete(id);
+  failures.delete(id);
 }
 
 function renderSentEntry(entry) {
@@ -327,8 +352,9 @@ function renderSentEntry(entry) {
 
   const remove = button('sent.remove', true);
   remove.addEventListener('click', () => {
-    if (storageOk) store.sent.remove(entry.id);
-    else volatileSent.splice(volatileSent.indexOf(entry), 1);
+    if (volatileSent.includes(entry)) volatileSent.splice(volatileSent.indexOf(entry), 1);
+    else store.sent.remove(entry.id);
+    forgetEntry(entry.id);
     sentStatuses.delete(entry.id);
     renderSent();
   });
@@ -343,29 +369,33 @@ function renderSentEntry(entry) {
   const confirm = button('sent.revokeConfirm');
   const back = button('sent.revokeBack', true);
   const ask = el('p', { class: 'hint', 'data-i18n': 'sent.revokeAsk', text: t('sent.revokeAsk') });
-  const failed = el('p', { class: 'notice notice-warn', 'data-i18n': 'sent.revokeFailed', text: t('sent.revokeFailed'), hidden: '' });
-  const step = (asking) => {
-    actions.replaceChildren(...(asking ? [confirm, back] : [revoke, remove]));
-    ask.hidden = !asking;
+  const failed = el('p', { class: 'notice notice-warn', 'data-i18n': 'sent.revokeFailed', text: t('sent.revokeFailed') });
+  failed.hidden = !failures.has(entry.id);
+  const step = (open) => {
+    if (open) asking.add(entry.id);
+    else asking.delete(entry.id);
+    actions.replaceChildren(...(open ? [confirm, back] : [revoke, remove]));
+    ask.hidden = !open;
   };
   revoke.addEventListener('click', () => step(true));
   back.addEventListener('click', () => step(false));
   confirm.addEventListener('click', async () => {
+    failures.delete(entry.id);
     failed.hidden = true;
     try {
       await busy(confirm, 'sent.revoking', async () => {
         const result = await api.revokeSecret(entry.id, entry.token);
         sentStatuses.set(entry.id, { status: result.status, at: result.revoked_at ?? result.read_at });
       });
-      renderSent();
-    } catch (e) {
-      step(false);
-      failed.hidden = false;
+    } catch {
+      failures.set(entry.id, true);
     }
+    asking.delete(entry.id);
+    renderSent();
   });
   item.insertBefore(ask, actions);
   item.append(failed);
-  step(false);
+  step(asking.has(entry.id));
   return item;
 }
 
@@ -377,15 +407,18 @@ function renderSent() {
 }
 
 async function refreshSent() {
+  const settled = (id) => !['waiting', 'unknown', undefined].includes(sentStatuses.get(id)?.status);
   await Promise.all(sentEntries().map(async (entry) => {
-    const known = sentStatuses.get(entry.id);
-    if (known && known.status !== 'waiting' && known.status !== 'unknown') return;
+    if (settled(entry.id)) return;
+    let next;
     try {
       const receipt = await api.secretReceipt(entry.id, entry.token);
-      sentStatuses.set(entry.id, { status: receipt.status, at: receipt.revoked_at ?? receipt.read_at });
+      next = { status: receipt.status, at: receipt.revoked_at ?? receipt.read_at };
     } catch (e) {
-      sentStatuses.set(entry.id, { status: e instanceof ApiError && e.status === 403 ? 'gone' : 'unknown' });
+      next = { status: e instanceof ApiError && e.status === 403 && e.code === 'token' ? 'gone' : 'unknown' };
     }
+    // Revoked while this check was on its way: its older answer must not win.
+    if (!settled(entry.id)) sentStatuses.set(entry.id, next);
   }));
   renderSent();  planChecks();
 }
@@ -404,7 +437,7 @@ async function onSend(event) {
   }
   const password = { auto: () => gd.generatePassword(), own: () => $('send-password').value, none: () => '' }[mode]();
   try {
-    await busy($('send-submit'), 'send.busy', async () => {
+    await frozen(['send-text', 'send-label', 'send-password'], () => busy($('send-submit'), 'send.busy', async () => {
       if (text.trim() === '') throw new gd.CryptoError('empty');
       const sealed = await gd.sealSecret(text, password);
       const receipt = gd.newReceipt();
@@ -420,7 +453,7 @@ async function onSend(event) {
       if (!kept) volatileSent.unshift(entry);
       sentStatuses.set(id, { status: 'waiting' });
       lastSend = { link: `${pageUrl()}#s/${id}/${sealed.key}`, expires, mode, generated: mode === 'auto' ? password : null, unsaved: storageOk && !kept };
-    });
+    }));
   } catch (e) {
     showMessage(error, describe(e));
     return;
@@ -518,11 +551,13 @@ function renderOpened(answer) {
 }
 
 function renderEntry(entry) {
-  const now = Math.floor(Date.now() / 1000);
-  const status = entry.expires < now ? 'gone' : statuses.get(entry.id) || 'unknown';
+  // Only the server decides what is gone. A wrong clock on this device must
+  // not offer to delete a key that is still needed.
+  const status = statuses.get(entry.id) || 'unknown';
+  const early = status === 'gone' && entry.expires > Date.now() / 1000;
   const statusText = status === 'pending'
     ? `${t('list.pending')}, ${t('list.expires', { date: formatDate(entry.expires) })}`
-    : t(`list.${status}`);
+    : t(early ? 'list.goneEarly' : `list.${status}`);
   const actions = el('div', { class: 'item-actions' });
 
   if (status === 'answered') {
@@ -537,14 +572,36 @@ function renderEntry(entry) {
   }
   const removeKey = status === 'gone' ? 'list.remove' : 'list.cancel';
   const remove = el('button', { type: 'button', class: 'btn btn-quiet', 'data-i18n': removeKey, text: t(removeKey) });
-  remove.addEventListener('click', () => removeEntry(entry, status, remove));
-  actions.append(remove);
-
-  return el('li', { class: `item item-${status}` }, [
+  const item = el('li', { class: `item item-${status}` }, [
     el('p', { class: 'item-title', text: entryTitle(entry) }),
     el('p', { class: 'item-status', text: statusText }),
     actions,
   ]);
+  if (failures.has(entry.id)) item.append(el('p', { class: 'notice notice-warn', text: failures.get(entry.id) }));
+  if (status === 'gone') {
+    remove.addEventListener('click', () => removeEntry(entry, status, remove));
+    actions.append(remove);
+    return item;
+  }
+  // Withdrawing also deletes an answer that has arrived but is still unread,
+  // perhaps since the last check. Two clicks, like revoking a secret.
+  const ask = (open) => {
+    if (open) asking.add(entry.id);
+    else asking.delete(entry.id);
+    renderList();
+  };
+  if (asking.has(entry.id)) {
+    const confirm = el('button', { type: 'button', class: 'btn', 'data-i18n': 'list.cancelConfirm', text: t('list.cancelConfirm') });
+    confirm.addEventListener('click', () => removeEntry(entry, status, confirm));
+    const back = el('button', { type: 'button', class: 'btn btn-quiet', 'data-i18n': 'sent.revokeBack', text: t('sent.revokeBack') });
+    back.addEventListener('click', () => ask(false));
+    item.insertBefore(el('p', { class: 'hint', 'data-i18n': 'list.cancelAsk', text: t('list.cancelAsk') }), actions);
+    actions.replaceChildren(confirm, back);
+    return item;
+  }
+  remove.addEventListener('click', () => ask(true));
+  actions.append(remove);
+  return item;
 }
 
 function renderList() {
@@ -555,8 +612,7 @@ function renderList() {
 }
 
 async function refreshStatuses() {
-  const now = Math.floor(Date.now() / 1000);
-  await Promise.all(store.requests.all().filter((entry) => entry.expires >= now).map(async (entry) => {
+  await Promise.all(store.requests.all().filter((entry) => statuses.get(entry.id) !== 'gone').map(async (entry) => {
     try {
       const info = await api.getRequest(entry.id);
       statuses.set(entry.id, !info.exists ? 'gone' : info.answered ? 'answered' : 'pending');
@@ -568,6 +624,7 @@ async function refreshStatuses() {
 }
 
 async function openAnswer(entry, button) {
+  failures.delete(entry.id);
   try {
     await busy(button, 'list.opening', async () => {
       const result = await api.collectAnswer(entry.id, entry.token);
@@ -575,16 +632,20 @@ async function openAnswer(entry, button) {
         statuses.set(entry.id, 'pending');
         return;
       }
-      // From here on the server no longer has the answer.
+      if (typeof result.blob !== 'string') throw new ApiError(200, 'bad-response');
       let text = null;
       try {
         text = await gd.openAnswer(result.blob, entry.secretKey);
       } catch { /* shown as failed below */ }
-      store.requests.remove(entry.id);
+      // An answer that cannot be opened leaves the key here: the next check
+      // shows whether the server still has the request.
+      if (text === null) statuses.set(entry.id, 'unknown');
+      else store.requests.remove(entry.id);
       opened.unshift({ entry, text, failed: text === null });
     });
   } catch (e) {
-    statuses.set(entry.id, e instanceof ApiError && e.status === 404 ? 'gone' : 'unknown');
+    statuses.set(entry.id, isGone(e) ? 'gone' : 'unknown');
+    if (!isGone(e)) failures.set(entry.id, describe(e));
   }
   renderList();
 }
@@ -595,15 +656,17 @@ async function removeEntry(entry, status, button) {
     try {
       await api.cancelRequest(entry.id, entry.token);
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 404)) {
-        button.disabled = false;
-        button.textContent = describe(e);
+      if (!isGone(e)) {
+        failures.set(entry.id, describe(e));
+        asking.delete(entry.id);
+        renderList();
         return;
       }
     }
   }
   store.requests.remove(entry.id);
   statuses.delete(entry.id);
+  forgetEntry(entry.id);
   renderList();
 }
 
@@ -655,50 +718,65 @@ async function onReveal() {
     });
   } catch (e) {
     if (reveal !== current) return;
-    if (e instanceof ApiError && e.status === 404) setState('reveal', 'gone');
+    if (isGone(e)) setState('reveal', 'gone');
     else showMessage(error, describe(e));
     return;
   }
-  // The secret is off the server now and exists only here. If another link was
-  // opened while the fetch ran, reserve the reveal view for this secret anyway
-  // instead of dropping it: it cannot be fetched again. Bumping navigation
-  // marks any in-flight check for the other link stale, so it cannot overwrite.
-  reveal = current;
-  navigation += 1;
-  showView('reveal');
-  // The key is in memory now; take it out of the address bar and history.
-  history.replaceState(null, '', location.pathname + location.search);
+  holdReveal(current);
   try {
-    if (gd.secretNeedsPassword(reveal.blob)) {
+    if (gd.secretNeedsPassword(current.blob)) {
       setState('reveal', 'password');
       $('reveal-password').focus();
       return;
     }
-    showSecret(await gd.openSecret(reveal.blob, reveal.key));
+    const text = await gd.openSecret(current.blob, current.key);
+    holdReveal(current);
+    showSecret(text);
   } catch {
+    holdReveal(current);
     showError('reveal', t('reveal.undecryptable'), null);
   }
+}
+
+/**
+ * Keeps a fetched secret on screen. It is off the server and exists only in
+ * this page, so it goes before another link opened in the meantime. Bumping
+ * navigation makes a running check for that other link stale.
+ */
+function holdReveal(current) {
+  if (reveal !== current || $('view-reveal').hidden) {
+    reveal = current;
+    navigation += 1;
+    showView('reveal');
+  }
+  // The key is in memory; take it out of the address bar and history.
+  history.replaceState(null, '', location.pathname + location.search);
 }
 
 async function onRevealPassword(event) {
   event.preventDefault();
   const error = $('reveal-password-error');
   showMessage(error, '');
+  const current = reveal;
+  if (!current?.blob) return;
+  const typed = $('reveal-password').value;
   try {
-    const typed = $('reveal-password').value;
     const text = await busy($('reveal-password-submit'), 'reveal.decrypting', async () => {
       try {
-        return await gd.openSecret(reveal.blob, reveal.key, typed);
+        return await gd.openSecret(current.blob, current.key, typed);
       } catch (e) {
         // A pasted password often carries a stray space or line break.
         if (!(e instanceof gd.CryptoError && e.code === 'password') || typed === typed.trim()) throw e;
-        return gd.openSecret(reveal.blob, reveal.key, typed.trim());
+        return gd.openSecret(current.blob, current.key, typed.trim());
       }
     });
+    holdReveal(current);
     $('reveal-password').value = '';
     showSecret(text);
   } catch (e) {
+    holdReveal(current);
     if (e instanceof gd.CryptoError && e.code === 'password') {
+      setState('reveal', 'password');
       showMessage(error, t('reveal.wrongPassword'));
       $('reveal-password').select();
     } else {
@@ -754,15 +832,15 @@ async function onAnswer(event) {
   const target = answer;
   if (!target) return;
   try {
-    await busy($('answer-submit'), 'answer.busy', async () => {
+    await frozen(['answer-text'], () => busy($('answer-submit'), 'answer.busy', async () => {
       if (text.trim() === '') throw new gd.CryptoError('empty');
       const blob = await gd.sealAnswer(text, target.publicKey, target.fp);
       await api.answerRequest(target.id, blob);
-    });
+    }));
   } catch (e) {
     if (answer !== target) return;
     if (e instanceof ApiError && e.status === 409) setState('answer', 'answered');
-    else if (e instanceof ApiError && e.status === 404) setState('answer', 'gone');
+    else if (isGone(e)) setState('answer', 'gone');
     else if (e instanceof gd.CryptoError && e.code === 'fingerprint') setState('answer', 'mismatch');
     else showMessage(error, describe(e));
     return;
@@ -829,7 +907,7 @@ function newChatState(role, id, keys) {
     timer: null,
     lastContact: Date.now(),
     sending: Promise.resolve(),
-    unsent: null,
+    outbox: [],          // messages the server has not confirmed yet, in order
     unread: 0,
     quietLeft: null,     // seconds until the server ends a quiet chat
     slowed: false,       // waiting out the limit of messages per minute
@@ -900,7 +978,7 @@ async function onJoinChat(id, fp, info) {
       }
       // Our token works: fall through and continue the session below.
     } else {
-      if (e instanceof ApiError && e.status === 404) setState('chat', 'gone');
+      if (isGone(e)) setState('chat', 'gone');
       else if (e instanceof gd.CryptoError && e.code === 'fingerprint') setState('chat', 'mismatch');
       else showMessage(error, describe(e));
       return;
@@ -930,10 +1008,14 @@ async function pollOnce() {
     reply = await api.pollChat(current.id, current.token, current.ack);
   } catch (e) {
     if (chat !== current) return;
-    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
+    if (isChatOver(e)) {
       // The server ends a chat after ten quiet minutes; the last poll showed the clock.
       const quiet = current.quietLeft !== null && current.quietLeft <= 5;
       endChat(quiet ? 'quiet' : current.session ? 'peer' : (current.role === 'a' ? 'nojoin' : 'peer'), false);
+      return;
+    }
+    if (e instanceof ApiError && e.code === 'chat-full') {
+      endChat('full', true);
       return;
     }
     const offline = (Date.now() - current.lastContact) / 1000;
@@ -968,11 +1050,16 @@ async function handlePoll(current, reply) {
       setState('chat', 'connecting');
       gd.acceptChat(current.keys, reply.ciphertext, reply.nonce);
       await api.revealChat(current.id, current.token, current.keys.nonce);
-      current.session = await gd.chatSession(current.keys);
+      if (chat !== current) return;
+      const session = await gd.chatSession(current.keys);
+      if (chat !== current) return;
+      current.session = session;
       showVerify(current);
     } else if (current.role === 'b' && reply.nonce) {
       gd.revealChat(current.keys, reply.nonce);
-      current.session = await gd.chatSession(current.keys);
+      const session = await gd.chatSession(current.keys);
+      if (chat !== current) return;
+      current.session = session;
       showVerify(current);
     }
     if (!current.session) return;
@@ -980,6 +1067,7 @@ async function handlePoll(current, reply) {
   for (const message of reply.messages || []) {
     if (message.seq <= current.session.received) continue;
     const opened = await gd.openChat(current.session, message.blob);
+    if (chat !== current) return; // ended meanwhile: show nothing any more
     current.ack = opened.seq;
     if (opened.type === gd.CHAT_CONFIRM) {
       current.peerConfirmed = true;
@@ -1020,15 +1108,17 @@ async function onChatConfirm() {
   $('chat-confirm-wait').hidden = false;
   try {
     await sendChatMessage(current, gd.CHAT_CONFIRM, '');
-  } catch {
-    endChat('offline', true);
+  } catch (e) {
+    if (chat !== current) return;
+    // Most often the other side has just said that the codes differ.
+    endChat(isChatOver(e) ? 'peer' : 'offline', !isChatOver(e));
     return;
   }
   maybeOpenChat(current);
 }
 
 function maybeOpenChat(current) {
-  if (!current.confirmed || !current.peerConfirmed || current.isOpen) return;
+  if (chat !== current || !current.confirmed || !current.peerConfirmed || current.isOpen) return;
   current.isOpen = true;
   $('chat-log').replaceChildren();
   setState('chat', 'open');
@@ -1038,22 +1128,22 @@ function maybeOpenChat(current) {
 
 /**
  * Messages go out one after the other, so their numbers stay in order. A
- * message that could not be delivered keeps its number: the next send first
- * repeats it with the same number and blob, and nothing new is encrypted
- * until the server has it. Otherwise the server would wait for the missing
- * number and refuse everything after it.
+ * message that could not be delivered keeps its number and stays in the
+ * outbox: the next send first repeats everything before it, and nothing new
+ * is encrypted until the server has it. Otherwise the server would wait for
+ * the missing number and refuse everything after it.
  */
 function sendChatMessage(current, type, text, item = null) {
+  const own = { type, text, item, sealed: null };
+  current.outbox.push(own);
   const job = current.sending.then(async () => {
-    if (current.unsent) {
-      await deliverChat(current, current.unsent);
-      markSent(current.unsent.item);
-      current.unsent = null;
+    while (current.outbox.includes(own)) {
+      const [next] = current.outbox;
+      next.sealed ??= await gd.sealChat(current.session, next.type, next.text);
+      await deliverChat(current, next.sealed);
+      current.outbox.shift();
+      markSent(next.item);
     }
-    const { seq, blob } = await gd.sealChat(current.session, type, text);
-    current.unsent = { seq, blob, item };
-    await deliverChat(current, current.unsent);
-    current.unsent = null;
   });
   current.sending = job.catch(() => {});
   return job;
@@ -1160,7 +1250,7 @@ async function onChatSend(event) {
       endChat('broken', true);
       return;
     }
-    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
+    if (isChatOver(e)) {
       endChat('peer', false);
       return;
     }
@@ -1168,12 +1258,9 @@ async function onChatSend(event) {
       endChat('full', true);
       return;
     }
-    for (const failed of [item, current.unsent && current.unsent.item]) {
-      if (!failed || failed.classList.contains('chat-failed')) continue;
-      failed.classList.remove('chat-pending');
-      failed.classList.add('chat-failed');
-      failed.querySelector('.chat-meta').append(` · ${t('chat.failed')}`);
-    }
+    item.classList.remove('chat-pending');
+    item.classList.add('chat-failed');
+    item.querySelector('.chat-meta').append(` · ${t('chat.failed')}`);
     showMessage(error, `${describe(e)} ${t('chat.retryNext')}`);
   }
 }
@@ -1207,10 +1294,21 @@ function endChat(reason, tellServer) {
   if (!current) return;
   chat = null;
   clearTimeout(current.timer);
-  if (tellServer) api.endChat(current.id, current.token).catch(() => {});
+  // "Nothing left on the server" only stands there once that is certain.
+  $('chat-ended-note').dataset.i18n = 'chat.endedNoteOpen';
+  const deleted = () => {
+    if (chat) return;
+    $('chat-ended-note').dataset.i18n = 'chat.endedNote';
+    $('chat-ended-note').textContent = t('chat.endedNote');
+  };
+  if (tellServer) api.endChat(current.id, current.token).then(deleted, (e) => { if (isChatOver(e)) deleted(); });
+  else deleted();
+  $('chat-ended-note').textContent = t($('chat-ended-note').dataset.i18n);
   current.session = null;
   current.keys = null;
   current.waiting.length = 0;
+  current.outbox.length = 0;
+  showMessage($('chat-error'), '');
   $('chat-log').replaceChildren();
   $('chat-text').value = '';
   $('chat-code').textContent = '';
@@ -1219,7 +1317,9 @@ function endChat(reason, tellServer) {
   document.title = baseTitle();
   chatEnded = reason;
   renderChatEnded();
-  showView('chat');
+  // Only if the chat is on screen: it may end behind a fetched secret, and
+  // that one cannot be fetched again.
+  if (!$('view-chat').hidden) showView('chat');
   setState('chat', 'ended');
 }
 
@@ -1232,7 +1332,7 @@ function route() {
   reveal = null;
   answer = null;
   for (const field of ['answer-text', 'reveal-password']) $(field).value = '';
-  for (const message of ['answer-error', 'reveal-error', 'reveal-password-error']) showMessage($(message), '');
+  for (const message of ['answer-error', 'reveal-error', 'reveal-password-error', 'chat-join-error']) showMessage($(message), '');
   renderCount($('answer-text'), $('answer-count'));
   if (kind === 's') {
     startReveal(first, second);
