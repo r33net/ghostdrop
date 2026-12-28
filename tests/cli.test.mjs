@@ -4,7 +4,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { backends } from './backends.mjs';
@@ -109,7 +109,9 @@ for (const backend of backends) {
       if (process.platform !== 'win32') assert.equal(statSync(env.GHOSTDROP_STATE).mode & 0o777, 0o600);
       assert.ok(JSON.parse(readFileSync(env.GHOSTDROP_STATE, 'utf8')).requests.some((entry) => entry.id === id));
 
-      const pending = JSON.parse((await cli(['collect', id, '--json'])).stdout);
+      const first = await cli(['collect', id, '--json']);
+      assert.equal(first.code, 0, first.stderr);
+      const pending = JSON.parse(first.stdout);
       assert.equal(pending[0].status, 'pending');
 
       const answered = await cli(['answer', link], { input: 'der PSK' });
@@ -137,6 +139,17 @@ for (const backend of backends) {
       const result = await cli(['answer', link], { input: 'zu spät' });
       assert.equal(result.code, 1);
       assert.match(result.stderr, /not found/);
+    });
+
+    test('an id that begins with "--" is an id, not an option', async () => {
+      const id = '--8T2_zdtD4glnsuej4mbQ';
+      const state = join(dir, 'dashes.json');
+      writeFileSync(state, JSON.stringify({ requests: [{ id, server: env.GHOSTDROP_SERVER, token: 'A'.repeat(43), secretKey: 'A'.repeat(43) }], sent: [], pending: [] }), { mode: 0o600 });
+      const collected = await cli(['collect', id, '--json'], { env: { GHOSTDROP_STATE: state } });
+      assert.equal(JSON.parse(collected.stdout || 'null')?.[0]?.id, id, collected.stderr);
+      const typo = await cli(['status', '--jsno']);
+      assert.equal(typo.code, 1);
+      assert.match(typo.stderr, /unknown option --jsno/);
     });
 
     test('--notify posts the link and never the password', async () => {

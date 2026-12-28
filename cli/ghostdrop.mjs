@@ -81,12 +81,14 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--') {
-      // End of options: the rest are positional, so an id beginning with "--"
-      // (about 1 in 4096 ids) can still be passed.
+      // End of options: the rest are positional.
       rest.push(...argv.slice(i + 1));
       break;
     }
     if (arg === '-h') options.help = true;
+    // Ids are 22 random base64url characters, about 1 in 4096 begins with "--".
+    // No option is that long, so this is an id and not a mistyped option.
+    else if (/^--[\w-]{20}$/.test(arg)) rest.push(arg);
     else if (arg.startsWith('--')) {
       const [name, inline] = arg.slice(2).split(/=(.*)/s);
       if (FLAGS.has(name)) options[name] = true;
